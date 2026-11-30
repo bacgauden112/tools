@@ -74,4 +74,13 @@ export const tools = [
     keywords: ['epoch', 'date', 'timestamp', 'ngay gio'],
     load: () => import('./timestamp.js'),
   },
+  {
+    id: 'thuoc-ar',
+    name: 'Thước AR',
+    desc: 'Đo khoảng cách thật bằng camera điện thoại (AR). Chạm 2 điểm là ra số đo.',
+    group: 'everyday',
+    icon: 'ruler',
+    keywords: ['thuoc', 'do', 'measure', 'ruler', 'ar', 'camera', 'khoang cach'],
+    load: () => import('./thuoc-ar.js'),
+  },
 ];

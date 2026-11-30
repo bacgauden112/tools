@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#111">
+<title>Thước AR</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #111; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
+
+  /* Màn hình giới thiệu */
+  #intro { min-height: 100%; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 32px 24px; text-align: center; gap: 18px; }
+  #intro h1 { margin: 0; font-size: 32px; letter-spacing: -0.5px; }
+  #intro p { margin: 0; color: #bbb; line-height: 1.5; max-width: 360px; }
+  #intro ol { text-align: left; color: #ccc; line-height: 1.7; max-width: 360px; padding-left: 20px; margin: 0; }
+  #startBtn { margin-top: 8px; font-size: 18px; font-weight: 600; padding: 16px 36px; border: 0;
+    border-radius: 999px; background: #ffd400; color: #111; }
+  #startBtn:disabled { background: #444; color: #888; }
+  #msg { color: #ff8a80; font-size: 14px; max-width: 360px; min-height: 1em; }
+  .ruler-icon { width: 72px; height: 72px; border-radius: 20px; background: #ffd400; color: #111;
+    display: grid; place-items: center; font-size: 38px; font-weight: 800; }
+
+  /* Lớp phủ khi đang AR */
+  #overlay { position: fixed; inset: 0; pointer-events: none; user-select: none; }
+  #overlay[hidden] { display: none; }
+  #top { position: absolute; top: 0; left: 0; right: 0; padding: 14px 16px calc(14px + env(safe-area-inset-top));
+    display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #live { font-size: 34px; font-weight: 700; text-shadow: 0 2px 8px rgba(0,0,0,.6); min-height: 42px; }
+  #total { font-size: 15px; background: rgba(0,0,0,.55); padding: 4px 12px; border-radius: 999px; }
+  #total:empty { display: none; }
+  #hint { position: absolute; top: 45%; left: 50%; transform: translate(-50%,-50%);
+    background: rgba(0,0,0,.65); padding: 12px 18px; border-radius: 14px; font-size: 15px;
+    text-align: center; max-width: 80%; line-height: 1.4; }
+  #hint[hidden] { display: none; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; opacity: .8; }
+  #cross::before, #cross::after { content: ""; position: absolute; background: #fff; }
+  #cross::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
+
+  .label { position: absolute; transform: translate(-50%,-50%); background: #fff; color: #111;
+    font-weight: 700; font-size: 14px; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 18px calc(22px + env(safe-area-inset-bottom));
+    display: flex; align-items: center; justify-content: space-between; pointer-events: auto;
+    background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+  .side { display: flex; gap: 10px; }
+  .btn { pointer-events: auto; border: 0; border-radius: 999px; background: rgba(30,30,30,.8); color: #fff;
+    font-size: 13px; font-weight: 600; padding: 10px 12px; min-width: 52px; }
+  .btn:active { background: rgba(80,80,80,.9); }
+  #addBtn { width: 76px; height: 76px; border-radius: 50%; border: 4px solid #fff; background: #ffd400;
+    color: #111; font-size: 40px; font-weight: 400; line-height: 1; padding: 0; }
+  #addBtn:active { transform: scale(.94); }
+  #addBtn:disabled { background: #777; }
+</style>
+</head>
+<body>
+
+<div id="intro">
+  <div class="ruler-icon">📏</div>
+  <a href="/#thuoc-ar" style="color:#888;font-size:13px;text-decoration:none">← Hộp Đồ Nghề</a>
+  <h1>Thước AR</h1>
+  <p>Đo khoảng cách thật bằng camera điện thoại (ARCore).</p>
+  <ol>
+    <li>Bấm <b>Bắt đầu đo</b>, cho phép camera.</li>
+    <li>Lia máy chậm qua sàn / bàn / tường đến khi hiện vòng tròn vàng.</li>
+    <li>Ngắm tâm vào điểm đầu → bấm <b>+</b> (hoặc chạm màn hình). Ngắm điểm cuối → bấm <b>+</b>.</li>
+  </ol>
+  <button id="startBtn" disabled>Đang kiểm tra…</button>
+  <div id="msg"></div>
+</div>
+
+<canvas id="c"></canvas>
+
+<div id="overlay" hidden>
+  <div id="labels"></div>
+  <div id="cross"></div>
+  <div id="top">
+    <div id="live"></div>
+    <div id="total"></div>
+  </div>
+  <div id="hint">Lia điện thoại chậm qua bề mặt<br>để tìm mặt phẳng…</div>
+  <div id="bar">
+    <div class="side">
+      <button class="btn" id="undoBtn">Hoàn tác</button>
+      <button class="btn" id="clearBtn">Xóa</button>
+    </div>
+    <button id="addBtn" disabled>+</button>
+    <div class="side">
+      <button class="btn" id="modeBtn">Từng đoạn</button>
+      <button class="btn" id="unitBtn">cm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// ---------- Trạng thái ----------
+let session = null, gl = null, prog = null, vbo = null, loc = {};
+let refSpace = null, viewerSpace = null, hitSource = null;
+let reticle = null;          // ma trận 4x4 của điểm hit-test hiện tại
+let unit = "cm";             // cm | in
+let mode = "pair";           // pair = từng đoạn rời; chain = nối tiếp
+const points = [];           // { p:[x,y,z], startsNew:bool }
+const labelPool = [];
+
+// ---------- Kiểm tra hỗ trợ ----------
+(async function check() {
+  const btn = $("startBtn"), msg = $("msg");
+  if (!window.isSecureContext) {
+    btn.textContent = "Cần HTTPS";
+    msg.textContent = "WebXR chỉ chạy trên trang HTTPS (hoặc localhost).";
+    return;
+  }
+  if (!navigator.xr) {
+    btn.textContent = "Không hỗ trợ";
+    msg.textContent = "Trình duyệt chưa hỗ trợ WebXR. Hãy mở bằng Chrome trên Android.";
+    return;
+  }
+  try {
+    const ok = await navigator.xr.isSessionSupported("immersive-ar");
+    if (!ok) {
+      btn.textContent = "Không hỗ trợ AR";
+      msg.textContent = "Máy hoặc trình duyệt chưa hỗ trợ AR. Kiểm tra đã cài/cập nhật “Google Play Services for AR” và dùng Chrome.";
+      return;
+    }
+  } catch (e) {
+    btn.textContent = "Lỗi kiểm tra";
+    msg.textContent = String(e && e.message || e);
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = "Bắt đầu đo";
+  btn.onclick = start;
+})();
+
+// ---------- WebGL ----------
+function initGL() {
+  const canvas = $("c");
+  gl = canvas.getContext("webgl", { xrCompatible: true, alpha: true, antialias: true });
+  const vs = `attribute vec3 p; attribute vec4 c; uniform mat4 P; uniform mat4 V; varying vec4 vc;
+    void main(){ vc = c; gl_Position = P * V * vec4(p, 1.0); }`;
+  const fs = `precision mediump float; varying vec4 vc; void main(){ gl_FragColor = vc; }`;
+  const sh = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog);
+  loc = {
+    p: gl.getAttribLocation(prog, "p"), c: gl.getAttribLocation(prog, "c"),
+    P: gl.getUniformLocation(prog, "P"), V: gl.getUniformLocation(prog, "V"),
+  };
+  vbo = gl.createBuffer();
+}
+
+// ---------- Bắt đầu / kết thúc phiên AR ----------
+async function start() {
+  const msg = $("msg");
+  msg.textContent = "";
+  try {
+    session = await navigator.xr.requestSession("immersive-ar", {
+      requiredFeatures: ["hit-test"],
+      optionalFeatures: ["dom-overlay"],
+      domOverlay: { root: $("overlay") },
+    });
+  } catch (e) {
+    msg.textContent = "Không mở được AR: " + (e && e.message || e);
+    return;
+  }
+  try {
+    if (!gl) initGL();
+    if (gl.makeXRCompatible) await gl.makeXRCompatible();
+    session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+    refSpace = await session.requestReferenceSpace("local");
+    viewerSpace = await session.requestReferenceSpace("viewer");
+    hitSource = await session.requestHitTestSource({ space: viewerSpace });
+  } catch (e) {
+    msg.textContent = "Lỗi khởi tạo AR: " + (e && e.message || e);
+    session.end();
+    return;
+  }
+  $("overlay").hidden = false;
+  $("intro").style.display = "none";
+  session.addEventListener("select", addPoint);   // chạm vào vùng trống trên màn hình
+  session.addEventListener("end", onEnd);
+  session.requestAnimationFrame(onFrame);
+  refreshUI();
+}
+
+function onEnd() {
+  if (hitSource) { try { hitSource.cancel(); } catch (_) {} }
+  hitSource = null; session = null; reticle = null;
+  points.length = 0;
+  $("overlay").hidden = true;
+  $("intro").style.display = "";
+}
+
+// Không cho chạm vào thanh nút bị tính là "chạm màn hình để đặt điểm"
+$("bar").addEventListener("beforexrselect", (e) => e.preventDefault());
+
+// ---------- Thao tác ----------
+function addPoint() {
+  if (!reticle) return;
+  const p = [reticle[12], reticle[13], reticle[14]];
+  const last = points[points.length - 1];
+  let startsNew;
+  if (!last) startsNew = true;
+  else if (mode === "chain") startsNew = false;
+  else startsNew = !last.startsNew;   // pair: điểm thứ 1 mở đoạn, điểm thứ 2 đóng đoạn
+  points.push({ p, startsNew });
+  if (navigator.vibrate) navigator.vibrate(15);
+  refreshUI();
+}
+$("addBtn").onclick = addPoint;
+$("undoBtn").onclick = () => { points.pop(); refreshUI(); };
+$("clearBtn").onclick = () => { points.length = 0; refreshUI(); };
+$("unitBtn").onclick = () => { unit = unit === "cm" ? "in" : "cm"; $("unitBtn").textContent = unit; refreshUI(); };
+$("modeBtn").onclick = () => {
+  mode = mode === "pair" ? "chain" : "pair";
+  $("modeBtn").textContent = mode === "pair" ? "Từng đoạn" : "Nối tiếp";
+  // Bắt đầu lại để tránh lẫn hai kiểu
+  points.length = 0;
+  refreshUI();
+};
+
+// Đoạn đang mở (điểm cuối chưa có điểm kết thúc) → vẽ đường "sống" tới tâm ngắm
+function openPoint() {
+  const last = points[points.length - 1];
+  if (!last) return null;
+  if (mode === "chain" || last.startsNew) return last.p;
+  return null;
+}
+function segments() {
+  const segs = [];
+  for (let i = 1; i < points.length; i++) if (!points[i].startsNew) segs.push([points[i - 1].p, points[i].p]);
+  return segs;
+}
+function refreshUI() {
+  const segs = segments();
+  if (mode === "chain" && segs.length > 1) {
+    const sum = segs.reduce((s, [a, b]) => s + dist(a, b), 0);
+    $("total").textContent = "Tổng: " + fmt(sum);
+  } else $("total").textContent = "";
+}
+
+// ---------- Toán ----------
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const dist = (a, b) => len(sub(a, b));
+function xform(m, v) { // m: mat4 cột-chính, v: vec4
+  return [
+    m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * v[3],
+    m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * v[3],
+    m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14] * v[3],
+    m[3] * v[0] + m[7] * v[1] + m[11] * v[2] + m[15] * v[3],
+  ];
+}
+function fmt(m) {
+  if (unit === "in") {
+    const inch = m * 39.3701;
+    return inch >= 36 ? (inch / 12).toFixed(2) + " ft" : inch.toFixed(1) + " in";
+  }
+  const cm = m * 100;
+  return cm >= 100 ? (m).toFixed(2) + " m" : cm.toFixed(1) + " cm";
+}
+
+// ---------- Dựng hình mỗi khung ----------
+let verts = [];
+const YELLOW = [1, 0.83, 0, 1], WHITE = [1, 1, 1, 1], WHITE_A = [1, 1, 1, 0.85];
+function tri(a, b, c, col) { for (const v of [a, b, c]) verts.push(v[0], v[1], v[2], col[0], col[1], col[2], col[3]); }
+function quad(a, b, c, d, col) { tri(a, b, c, col); tri(a, c, d, col); }
+function thickLine(a, b, cam, col, k) {
+  const mid = mul(add(a, b), 0.5);
+  const d = dist(cam, mid);
+  const w = Math.max(0.0015, k * d) / 2;          // độ dày gần như không đổi trên màn hình
+  const side = mul(norm(cross(sub(b, a), sub(cam, mid))), w);
+  quad(add(a, side), add(b, side), sub(b, side), sub(a, side), col);
+}
+function disc(c, cam, right, up, col, k) {
+  const r = Math.max(0.003, k * dist(cam, c));
+  const N = 18;
+  for (let i = 0; i < N; i++) {
+    const t0 = (i / N) * Math.PI * 2, t1 = ((i + 1) / N) * Math.PI * 2;
+    const p0 = add(c, add(mul(right, Math.cos(t0) * r), mul(up, Math.sin(t0) * r)));
+    const p1 = add(c, add(mul(right, Math.cos(t1) * r), mul(up, Math.sin(t1) * r)));
+    tri(c, p0, p1, col);
+  }
+}
+function reticleRing(m, col) {
+  const N = 40, r0 = 0.022, r1 = 0.03;
+  const at = (r, t) => { const v = xform(m, [Math.cos(t) * r, 0, Math.sin(t) * r, 1]); return [v[0], v[1], v[2]]; };
+  for (let i = 0; i < N; i++) {
+    const t0 = (i / N) * Math.PI * 2, t1 = ((i + 1) / N) * Math.PI * 2;
+    quad(at(r0, t0), at(r1, t0), at(r1, t1), at(r0, t1), col);
+  }
+  const c = [m[12], m[13], m[14]];
+  for (let i = 0; i < 16; i++) {
+    const t0 = (i / 16) * Math.PI * 2, t1 = ((i + 1) / 16) * Math.PI * 2;
+    tri(c, at(0.004, t0), at(0.004, t1), col);
+  }
+}
+
+function onFrame(t, frame) {
+  const s = frame.session;
+  s.requestAnimationFrame(onFrame);
+
+  // Hit-test tại tâm màn hình
+  reticle = null;
+  if (hitSource) {
+    const hits = frame.getHitTestResults(hitSource);
+    if (hits.length) {
+      const hp = hits[0].getPose(refSpace);
+      if (hp) reticle = hp.transform.matrix;
+    }
+  }
+  $("hint").hidden = !!reticle;
+  $("addBtn").disabled = !reticle;
+
+  const layer = s.renderState.baseLayer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  const pose = frame.getViewerPose(refSpace);
+  if (!pose) { hideLabels(0); return; }
+
+  const cm = pose.views[0].transform.matrix;
+  const cam = [cm[12], cm[13], cm[14]];
+  const right = [cm[0], cm[1], cm[2]], up = [cm[4], cm[5], cm[6]];
+
+  // Xây hình học
+  verts = [];
+  const segs = segments();
+  for (const [a, b] of segs) thickLine(a, b, cam, WHITE, 0.006);
+  const open = openPoint();
+  const target = reticle ? [reticle[12], reticle[13], reticle[14]] : null;
+  if (open && target) thickLine(open, target, cam, YELLOW, 0.005);
+  for (const pt of points) disc(pt.p, cam, right, up, WHITE, 0.011);
+  for (const pt of points) disc(pt.p, cam, right, up, YELLOW, 0.006);
+  if (reticle) reticleRing(reticle, WHITE_A);
+
+  // Số đo "sống"
+  $("live").textContent = open && target ? fmt(dist(open, target)) : (points.length ? "" : (reticle ? "Ngắm điểm đầu rồi bấm +" : ""));
+  $("live").style.fontSize = open && target ? "34px" : "17px";
+
+  // Vẽ
+  const data = new Float32Array(verts);
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+  gl.enableVertexAttribArray(loc.p);
+  gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 28, 0);
+  gl.enableVertexAttribArray(loc.c);
+  gl.vertexAttribPointer(loc.c, 4, gl.FLOAT, false, 28, 12);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  for (const view of pose.views) {
+    const vp = layer.getViewport(view);
+    gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    gl.uniformMatrix4fv(loc.P, false, view.projectionMatrix);
+    gl.uniformMatrix4fv(loc.V, false, view.transform.inverse.matrix);
+    gl.drawArrays(gl.TRIANGLES, 0, data.length / 7);
+  }
+
+  // Nhãn số đo trên từng đoạn
+  const view = pose.views[0];
+  const P = view.projectionMatrix, V = view.transform.inverse.matrix;
+  const W = window.innerWidth, H = window.innerHeight;
+  let n = 0;
+  for (const [a, b] of segs) {
+    const mid = mul(add(a, b), 0.5);
+    const clip = xform(P, xform(V, [mid[0], mid[1], mid[2], 1]));
+    if (clip[3] <= 0) continue;
+    const x = (clip[0] / clip[3] * 0.5 + 0.5) * W;
+    const y = (1 - (clip[1] / clip[3] * 0.5 + 0.5)) * H;
+    const el = getLabel(n++);
+    el.textContent = fmt(dist(a, b));
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    el.style.display = "";
+  }
+  hideLabels(n);
+}
+
+function getLabel(i) {
+  if (!labelPool[i]) {
+    const el = document.createElement("div");
+    el.className = "label";
+    $("labels").appendChild(el);
+    labelPool[i] = el;
+  }
+  return labelPool[i];
+}
+function hideLabels(from) { for (let i = from; i < labelPool.length; i++) labelPool[i].style.display = "none"; }
+</script>
+</body>
+</html>

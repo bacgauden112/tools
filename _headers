@@ -9,3 +9,8 @@
 
 /tools/*
   Cache-Control: public, max-age=300, must-revalidate
+
+# Thước AR cần camera + WebXR, nới Permissions-Policy cho riêng trang này
+/thuoc-ar/*
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), xr-spatial-tracking=(self), microphone=(), geolocation=()

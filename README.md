@@ -13,6 +13,7 @@ Trang công cụ cá nhân chạy trong trình duyệt: HTML, CSS và JavaScript
 | Base64 & URL | `tools/encode.js` | `#ma-hoa` |
 | Mật khẩu & UUID | `tools/password.js` | `#mat-khau` |
 | Đổi Unix timestamp | `tools/timestamp.js` | `#thoi-gian` |
+| Thước AR (đo bằng camera, WebXR) | `tools/thuoc-ar.js` + `thuoc-ar/index.html` | `#thuoc-ar`, `/thuoc-ar/` |
 
 ## QR động & Link động
 
