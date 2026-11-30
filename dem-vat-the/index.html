@@ -124,50 +124,104 @@
 // CORE-START — xử lý ảnh thuần JS, không phụ thuộc DOM
 // ============================================================
 
-// Tách nền + gán nhãn vùng liên thông.
+// Quy trình: tách nền -> mặt nạ -> gom mảnh của cùng một vật -> gán nhãn.
 // px: RGBA Uint8ClampedArray, sens: -1..1 (dương = nhạy hơn)
 function segment(px, w, h, sens) {
   const N = w * h;
 
-  // 1) Màu nền = trung vị các điểm ở dải viền ảnh
-  const band = Math.max(2, Math.round(Math.min(w, h) * 0.04));
-  const rs = [], gs = [], bs = [];
-  for (let y = 0; y < h; y += 2) {
-    for (let x = 0; x < w; x += 2) {
-      if (x < band || y < band || x >= w - band || y >= h - band) {
-        const i = (y * w + x) * 4;
-        rs.push(px[i]); gs.push(px[i + 1]); bs.push(px[i + 2]);
-      }
-    }
-  }
-  const med = a => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
-  const br = med(rs), bgc = med(gs), bb = med(bs);
-
-  // 2) Bản đồ khoảng cách màu so với nền
+  // 1) Nền CỤC BỘ: chia ảnh thành ô lớn, lấy trung vị màu từng ô, làm mượt bằng trung vị 3x3 ô,
+  //    rồi nội suy cho từng pixel. Nhờ vậy chịu được nền loang (bóng đổ, mép bàn, ánh sáng lệch).
+  //    Ô đủ lớn so với vật nên vật chỉ chiếm phần nhỏ của ô và không làm lệch trung vị.
+  const bgm = backgroundMap(px, w, h);
   let d = new Float32Array(N);
   for (let i = 0, j = 0; i < N; i++, j += 4) {
-    const dr = px[j] - br, dg = px[j + 1] - bgc, db = px[j + 2] - bb;
+    const dr = px[j] - bgm[0][i], dg = px[j + 1] - bgm[1][i], db = px[j + 2] - bgm[2][i];
     d[i] = Math.sqrt(dr * dr + dg * dg + db * db);
   }
+  const br = 0, bgc = 0, bb = 0;
   d = boxBlur(d, w, h, Math.max(1, Math.round(Math.min(w, h) / 300)));
 
-  // 3) Ngưỡng Otsu trên histogram khoảng cách
+  // 3) Ngưỡng Otsu
   const hist = new Uint32Array(256);
   for (let i = 0; i < N; i++) hist[d[i] > 255 ? 255 : d[i] | 0]++;
-  let T = otsu(hist, N);
-  T = T * Math.pow(1.7, -sens);
+  // Otsu dễ bị kéo lên quá cao khi trong khung có mảng tối/sáng lớn (mép bàn, viền màn hình):
+  // giới hạn trên bằng 3 lần trung vị khoảng cách (mức "nhiễu nền" điển hình).
+  let acc = 0, dMed = 0;
+  for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= N / 2) { dMed = i; break; } }
+  let T = Math.min(otsu(hist, N), Math.max(30, 3 * dMed)) * Math.pow(1.7, -sens);
   T = Math.max(T, 14);
-
   let mask = new Uint8Array(N);
   for (let i = 0; i < N; i++) mask[i] = d[i] > T ? 1 : 0;
 
-  // 4) Mở hình thái học (bỏ vụn, tách chỗ dính mảnh) + lấp lỗ (vệt bóng sáng trên viên)
+  // 4) Bỏ vụn (opening) + lấp lỗ
   const r = Math.max(1, Math.round(Math.min(w, h) / 350));
-  for (let k = 0; k < r; k++) mask = erode(mask, w, h);
-  for (let k = 0; k < r; k++) mask = dilate(mask, w, h);
+  mask = morph(mask, w, h, r, false);
+  mask = morph(mask, w, h, r, true);
   fillHoles(mask, w, h);
 
-  // 5) Gán nhãn liên thông 8 hướng
+  // 5) Lần 1: gán nhãn thô để biết cỡ vật
+  let L = label(mask, w, h);
+  const ref0 = estimateRef(L.comps, N);
+
+  // 6) Gom mảnh: một viên hai màu / có chữ in / vệt sáng thường bị vỡ thành nhiều mảnh.
+  //    Đóng (closing) với bán kính tỉ lệ theo cỡ vật sẽ nối các mảnh gần nhau thành một,
+  //    nhưng chưa đủ để nối hai viên cách nhau.
+  let rc = 0;
+  if (ref0) {
+    rc = Math.min(40, Math.max(1, Math.round(Math.sqrt(ref0) * 0.18)));
+    let closed = morph(mask, w, h, rc, true);
+    closed = morph(closed, w, h, rc, false);
+    fillHoles(closed, w, h);
+    L = label(closed, w, h);
+  }
+  return { w, h, labels: L.labels, comps: L.comps, bgColor: [br, bgc, bb], threshold: T, closeR: rc };
+}
+
+function backgroundMap(px, w, h) {
+  const B = Math.max(16, Math.round(Math.max(w, h) / 7));
+  const gx = Math.ceil(w / B), gy = Math.ceil(h / B);
+  const raw = [];
+  const med = a => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+  for (let by = 0; by < gy; by++) for (let bx = 0; bx < gx; bx++) {
+    const R = [], G = [], Bl = [];
+    for (let y = by * B; y < Math.min(h, (by + 1) * B); y += 3)
+      for (let x = bx * B; x < Math.min(w, (bx + 1) * B); x += 3) {
+        const i = (y * w + x) * 4; R.push(px[i]); G.push(px[i + 1]); Bl.push(px[i + 2]);
+      }
+    raw.push([med(R), med(G), med(Bl)]);
+  }
+  // Trung vị 3x3 ô để ô nào bị vật phủ nhiều cũng được ô bên cạnh kéo về màu nền
+  const grid = raw.map((_, k) => {
+    const bx = k % gx, by = (k - bx) / gx, R = [], G = [], Bl = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = bx + dx, yy = by + dy;
+      if (xx < 0 || yy < 0 || xx >= gx || yy >= gy) continue;
+      const c = raw[yy * gx + xx]; R.push(c[0]); G.push(c[1]); Bl.push(c[2]);
+    }
+    return [med(R), med(G), med(Bl)];
+  });
+  // Nội suy song tuyến ra ảnh đầy đủ (mảng riêng cho R, G, B)
+  const maps = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)];
+  const X0 = new Int32Array(w), X1 = new Int32Array(w), TX = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    const fx = Math.max(0, Math.min(gx - 1, (x + 0.5) / B - 0.5));
+    X0[x] = Math.floor(fx); X1[x] = Math.min(gx - 1, X0[x] + 1); TX[x] = fx - X0[x];
+  }
+  for (let y = 0; y < h; y++) {
+    const fy = Math.max(0, Math.min(gy - 1, (y + 0.5) / B - 0.5));
+    const y0 = Math.floor(fy), y1 = Math.min(gy - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const a = grid[y0 * gx + X0[x]], b = grid[y0 * gx + X1[x]], c = grid[y1 * gx + X0[x]], e = grid[y1 * gx + X1[x]];
+      const tx = TX[x], i = y * w + x;
+      for (let k = 0; k < 3; k++)
+        maps[k][i] = (a[k] * (1 - tx) + b[k] * tx) * (1 - ty) + (c[k] * (1 - tx) + e[k] * tx) * ty;
+    }
+  }
+  return maps;
+}
+
+function label(mask, w, h) {
+  const N = w * h;
   const labels = new Int32Array(N);
   const comps = [];
   const stack = new Int32Array(N);
@@ -195,19 +249,23 @@ function segment(px, w, h, sens) {
     c.cx = c.sx / c.area; c.cy = c.sy / c.area;
     comps.push(c); next++;
   }
-  return { w, h, labels, comps, bgColor: [br, bgc, bb], threshold: T };
+  return { labels, comps };
 }
 
-// Ước lượng diện tích 1 vật (tính theo pixel) từ các vùng — ưu tiên các vùng nhỏ/đơn lẻ
+// Ước diện tích 1 vật. Dùng trung vị THEO DIỆN TÍCH (điểm mà một nửa tổng số pixel vật thể
+// nằm ở vùng nhỏ hơn): vụn nhỏ có nhiều về số lượng nhưng ít pixel nên không kéo lệch được.
+// Bỏ qua vùng chạm mép ảnh (thường là mép bàn, viền màn hình, vật bị cắt).
 function estimateRef(comps, N) {
   const minAbs = Math.max(8, N * 0.00004);
-  const areas = comps.map(c => c.area).filter(a => a >= minAbs).sort((a, b) => a - b);
+  let areas = comps.filter(c => !c.border && c.area >= minAbs).map(c => c.area);
+  if (!areas.length) areas = comps.filter(c => c.area >= minAbs).map(c => c.area);
   if (!areas.length) return null;
-  const m = areas[areas.length >> 1];
-  const cand = areas.filter(a => a >= 0.3 * m);
-  const p30 = cand[Math.floor((cand.length - 1) * 0.3)];
-  const singles = cand.filter(a => a <= 1.45 * p30);
-  return singles[singles.length >> 1];
+  areas.sort((a, b) => a - b);
+  const total = areas.reduce((s, a) => s + a, 0);
+  let acc = 0, wm = areas[areas.length - 1];
+  for (const a of areas) { acc += a; if (acc >= total / 2) { wm = a; break; } }
+  const singles = areas.filter(a => a >= 0.55 * wm && a <= 1.45 * wm);
+  return singles[singles.length >> 1] || wm;
 }
 
 // Tính số lượng cho từng vùng theo diện tích mẫu
@@ -217,8 +275,8 @@ function countComps(seg, refArea, noiseFrac) {
   let total = 0;
   for (const c of seg.comps) {
     c.count = 0; c.ignored = false;
-    if (!ref || c.area < noiseFrac * ref) continue;            // vụn / nhiễu
-    if (c.border && c.area > 12 * ref) { c.ignored = true; continue; } // mép giấy/bàn chạm viền
+    if (!ref || c.area < noiseFrac * ref) continue;                     // vụn / nhiễu
+    if (c.border && c.area > 4 * ref) { c.ignored = true; continue; }   // mép bàn / viền chạm khung
     c.count = Math.max(1, Math.round(c.area / ref));
     total += c.count;
   }
@@ -262,21 +320,25 @@ function boxBlur(src, w, h, r) {
   return out;
 }
 
-function erode(m, w, h) {
-  const o = new Uint8Array(m.length);
-  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-    const i = y * w + x;
-    o[i] = m[i] & m[i - 1] & m[i + 1] & m[i - w] & m[i + w];
-  }
-  return o;
-}
-function dilate(m, w, h) {
-  const o = new Uint8Array(m.length);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x;
-    o[i] = m[i] | (x > 0 && m[i - 1]) | (x < w - 1 && m[i + 1]) | (y > 0 && m[i - w]) | (y < h - 1 && m[i + w]);
-  }
-  return o;
+// Co/giãn với phần tử vuông cạnh 2r+1, tách theo hàng rồi cột, đếm trượt nên nhanh với r lớn.
+// dilate=true: giãn (có 1 điểm trong cửa sổ là 1); false: co (cả cửa sổ trong ảnh đều 1).
+function morph(m, w, h, r, dilate) {
+  const tmp = new Uint8Array(m.length), out = new Uint8Array(m.length);
+  const pass = (src, dst, len, count, idx) => {
+    for (let k = 0; k < count; k++) {
+      let ones = 0, n = 0;
+      for (let t = 0; t < Math.min(r, len); t++) { ones += src[idx(k, t)]; n++; }
+      for (let t = 0; t < len; t++) {
+        const add = t + r, rem = t - r - 1;
+        if (add < len) { ones += src[idx(k, add)]; n++; }
+        if (rem >= 0) { ones -= src[idx(k, rem)]; n--; }
+        dst[idx(k, t)] = dilate ? (ones > 0 ? 1 : 0) : (ones === n ? 1 : 0);
+      }
+    }
+  };
+  pass(m, tmp, w, h, (y, x) => y * w + x);
+  pass(tmp, out, h, w, (x, y) => y * w + x);
+  return out;
 }
 function fillHoles(m, w, h) {
   const seen = new Uint8Array(m.length), st = [];
