@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Đếm vật thể bằng camera</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa3b2;
+    --accent:#4ade80; --warn:#fb923c; --danger:#f87171; --blue:#60a5fa;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  header a{color:var(--muted);text-decoration:none;font-size:14px}
+  header h1{font-size:17px;margin:0;font-weight:600}
+  main{max-width:720px;margin:0 auto;padding:12px 12px 40px}
+  .stage{position:relative;background:#000;border-radius:12px;overflow:hidden;
+    aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+  .stage canvas{max-width:100%;max-height:100%;display:block}
+  #video{display:none}
+  #placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:8px;color:var(--muted);text-align:center;padding:24px}
+  #badge{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.15);
+    border-radius:14px;padding:6px 14px;text-align:center;display:none;pointer-events:none}
+  #badge b{display:block;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}
+  #badge small{color:var(--muted);font-size:11px}
+  #state{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);border-radius:8px;
+    padding:3px 8px;font-size:12px;color:var(--muted);display:none;pointer-events:none}
+  .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  button,.filebtn{flex:1 1 0;min-width:0;appearance:none;border:1px solid var(--line);background:var(--panel);
+    color:var(--text);border-radius:10px;padding:12px 10px;font:inherit;font-weight:600;cursor:pointer;
+    text-align:center;white-space:nowrap}
+  button.primary{background:var(--accent);color:#06210f;border-color:var(--accent)}
+  button:disabled{opacity:.4}
+  .filebtn input{display:none}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:10px}
+  .seg button{border:0;border-radius:0;font-weight:500;padding:10px 4px;background:var(--panel)}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:#263042;color:#fff;box-shadow:inset 0 -2px 0 var(--blue)}
+  .hint{color:var(--muted);font-size:13px;margin:8px 2px 0;min-height:1.4em}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
+  .slider{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:10px;margin:6px 0}
+  .slider label{font-size:14px}
+  .slider output{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--blue)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  details summary{cursor:pointer;font-weight:600}
+  details ul{margin:8px 0 0;padding-left:20px;color:var(--muted)}
+  details li{margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <a href="/#dem-vat-the">← Hộp Đồ Nghề</a>
+  <h1>Đếm vật thể bằng camera</h1>
+</header>
+
+<main>
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <video id="video" playsinline muted></video>
+    <div id="placeholder">
+      <div style="font-size:42px">💊</div>
+      <div>Bật camera hoặc chọn ảnh để bắt đầu đếm</div>
+    </div>
+    <div id="state"></div>
+    <div id="badge"><b id="total">0</b><small id="badgeSub">vật thể</small></div>
+  </div>
+
+  <div class="row">
+    <button id="btnCam" class="primary">Bật camera</button>
+    <button id="btnShot" disabled>Chụp &amp; đếm</button>
+    <label class="filebtn">Chọn ảnh<input id="file" type="file" accept="image/*"></label>
+  </div>
+  <div class="row">
+    <button id="btnTorch" disabled>Đèn flash</button>
+    <button id="btnReset" disabled>Bỏ chỉnh sửa</button>
+  </div>
+
+  <div class="seg" id="modes">
+    <button data-mode="view" class="on">Xem</button>
+    <button data-mode="sample">Chọn mẫu</button>
+    <button data-mode="plus">＋1</button>
+    <button data-mode="minus">－1</button>
+  </div>
+  <p class="hint" id="hint"></p>
+
+  <div class="card">
+    <div class="slider">
+      <label for="sens">Độ nhạy</label>
+      <input id="sens" type="range" min="-100" max="100" value="0">
+      <output id="sensOut">0</output>
+    </div>
+    <div class="slider">
+      <label for="noise">Lọc vụn</label>
+      <input id="noise" type="range" min="10" max="80" value="35">
+      <output id="noiseOut">35%</output>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>1 vật</span>
+      <span><i style="background:var(--warn)"></i>cụm dính nhau (ước theo diện tích)</span>
+      <span><i style="background:var(--blue)"></i>thêm tay</span>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary>Mẹo để đếm chính xác</summary>
+    <ul>
+      <li>Rải vật thể trên nền <b>trơn, tương phản</b> (thuốc trắng → nền tối; thuốc màu → giấy trắng). Nền nên phủ kín khung hình.</li>
+      <li>Chụp <b>thẳng từ trên xuống</b>, đủ sáng, tránh bóng đổ đậm. Bật đèn flash nếu thiếu sáng.</li>
+      <li>Gạt cho các viên <b>tách rời</b> càng nhiều càng tốt. Viên dính nhau được ước theo diện tích (màu cam) — nên kiểm tra lại.</li>
+      <li>Nếu số sai: bấm <b>Chọn mẫu</b> rồi chạm vào một viên đứng riêng để app biết kích thước 1 viên.</li>
+      <li>Dùng <b>＋1 / －1</b> rồi chạm vào ảnh để sửa: chạm vào vùng đã nhận để tăng/giảm, chạm chỗ trống (＋1) để thêm viên bị sót.</li>
+      <li>Xử lý hoàn toàn trên máy, không tải ảnh lên đâu cả.</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+// ============================================================
+// CORE-START — xử lý ảnh thuần JS, không phụ thuộc DOM
+// ============================================================
+
+// Tách nền + gán nhãn vùng liên thông.
+// px: RGBA Uint8ClampedArray, sens: -1..1 (dương = nhạy hơn)
+function segment(px, w, h, sens) {
+  const N = w * h;
+
+  // 1) Màu nền = trung vị các điểm ở dải viền ảnh
+  const band = Math.max(2, Math.round(Math.min(w, h) * 0.04));
+  const rs = [], gs = [], bs = [];
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      if (x < band || y < band || x >= w - band || y >= h - band) {
+        const i = (y * w + x) * 4;
+        rs.push(px[i]); gs.push(px[i + 1]); bs.push(px[i + 2]);
+      }
+    }
+  }
+  const med = a => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+  const br = med(rs), bgc = med(gs), bb = med(bs);
+
+  // 2) Bản đồ khoảng cách màu so với nền
+  let d = new Float32Array(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) {
+    const dr = px[j] - br, dg = px[j + 1] - bgc, db = px[j + 2] - bb;
+    d[i] = Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+  d = boxBlur(d, w, h, Math.max(1, Math.round(Math.min(w, h) / 300)));
+
+  // 3) Ngưỡng Otsu trên histogram khoảng cách
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < N; i++) hist[d[i] > 255 ? 255 : d[i] | 0]++;
+  let T = otsu(hist, N);
+  T = T * Math.pow(1.7, -sens);
+  T = Math.max(T, 14);
+
+  let mask = new Uint8Array(N);
+  for (let i = 0; i < N; i++) mask[i] = d[i] > T ? 1 : 0;
+
+  // 4) Mở hình thái học (bỏ vụn, tách chỗ dính mảnh) + lấp lỗ (vệt bóng sáng trên viên)
+  const r = Math.max(1, Math.round(Math.min(w, h) / 350));
+  for (let k = 0; k < r; k++) mask = erode(mask, w, h);
+  for (let k = 0; k < r; k++) mask = dilate(mask, w, h);
+  fillHoles(mask, w, h);
+
+  // 5) Gán nhãn liên thông 8 hướng
+  const labels = new Int32Array(N);
+  const comps = [];
+  const stack = new Int32Array(N);
+  let next = 1;
+  for (let s = 0; s < N; s++) {
+    if (!mask[s] || labels[s]) continue;
+    const c = { id: next, area: 0, sx: 0, sy: 0, minx: w, miny: h, maxx: 0, maxy: 0, border: false };
+    let sp = 0; stack[sp++] = s; labels[s] = next;
+    while (sp) {
+      const p = stack[--sp];
+      const x = p % w, y = (p - x) / w;
+      c.area++; c.sx += x; c.sy += y;
+      if (x < c.minx) c.minx = x; if (x > c.maxx) c.maxx = x;
+      if (y < c.miny) c.miny = y; if (y > c.maxy) c.maxy = y;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) c.border = true;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy; if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx; if (xx < 0 || xx >= w) continue;
+          const q = yy * w + xx;
+          if (mask[q] && !labels[q]) { labels[q] = next; stack[sp++] = q; }
+        }
+      }
+    }
+    c.cx = c.sx / c.area; c.cy = c.sy / c.area;
+    comps.push(c); next++;
+  }
+  return { w, h, labels, comps, bgColor: [br, bgc, bb], threshold: T };
+}
+
+// Ước lượng diện tích 1 vật (tính theo pixel) từ các vùng — ưu tiên các vùng nhỏ/đơn lẻ
+function estimateRef(comps, N) {
+  const minAbs = Math.max(8, N * 0.00004);
+  const areas = comps.map(c => c.area).filter(a => a >= minAbs).sort((a, b) => a - b);
+  if (!areas.length) return null;
+  const m = areas[areas.length >> 1];
+  const cand = areas.filter(a => a >= 0.3 * m);
+  const p30 = cand[Math.floor((cand.length - 1) * 0.3)];
+  const singles = cand.filter(a => a <= 1.45 * p30);
+  return singles[singles.length >> 1];
+}
+
+// Tính số lượng cho từng vùng theo diện tích mẫu
+function countComps(seg, refArea, noiseFrac) {
+  const N = seg.w * seg.h;
+  const ref = refArea || estimateRef(seg.comps, N);
+  let total = 0;
+  for (const c of seg.comps) {
+    c.count = 0; c.ignored = false;
+    if (!ref || c.area < noiseFrac * ref) continue;            // vụn / nhiễu
+    if (c.border && c.area > 12 * ref) { c.ignored = true; continue; } // mép giấy/bàn chạm viền
+    c.count = Math.max(1, Math.round(c.area / ref));
+    total += c.count;
+  }
+  return { ref, total };
+}
+
+function otsu(hist, N) {
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sumB = 0, wB = 0, best = 0, T = 0;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue;
+    const wF = N - wB; if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > best) { best = v; T = t; }
+  }
+  return T + 0.5;
+}
+
+function boxBlur(src, w, h, r) {
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+  const n = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const o = y * w; let acc = 0;
+    for (let x = -r; x <= r; x++) acc += src[o + Math.min(w - 1, Math.max(0, x))];
+    for (let x = 0; x < w; x++) {
+      tmp[o + x] = acc / n;
+      acc += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = acc / n;
+      acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+
+function erode(m, w, h) {
+  const o = new Uint8Array(m.length);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    o[i] = m[i] & m[i - 1] & m[i + 1] & m[i - w] & m[i + w];
+  }
+  return o;
+}
+function dilate(m, w, h) {
+  const o = new Uint8Array(m.length);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    o[i] = m[i] | (x > 0 && m[i - 1]) | (x < w - 1 && m[i + 1]) | (y > 0 && m[i - w]) | (y < h - 1 && m[i + w]);
+  }
+  return o;
+}
+function fillHoles(m, w, h) {
+  const seen = new Uint8Array(m.length), st = [];
+  const push = i => { if (!m[i] && !seen[i]) { seen[i] = 1; st.push(i); } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (st.length) {
+    const p = st.pop(), x = p % w;
+    if (x > 0) push(p - 1); if (x < w - 1) push(p + 1);
+    if (p >= w) push(p - w); if (p < m.length - w) push(p + w);
+  }
+  for (let i = 0; i < m.length; i++) if (!m[i] && !seen[i]) m[i] = 1;
+}
+// ============================================================
+// CORE-END
+// ============================================================
+
+// ---------------- Giao diện ----------------
+const $ = id => document.getElementById(id);
+const view = $('view'), vctx = view.getContext('2d', { willReadFrequently: true });
+const video = $('video');
+const work = document.createElement('canvas');
+const wctx = work.getContext('2d', { willReadFrequently: true });
+
+const LIVE_MAX = 480, STILL_MAX = 1100;
+let stream = null, track = null, torchOn = false, liveTimer = 0;
+let mode = 'view';
+let still = null;          // ImageData ảnh đã chụp
+let seg = null;            // kết quả segment của ảnh tĩnh
+let refFrac = null;        // diện tích 1 vật / diện tích ảnh (do người dùng chọn mẫu)
+let manual = [];           // [{x,y}] điểm thêm tay (toạ độ ảnh tĩnh)
+let adjust = new Map();    // id vùng -> chênh lệch +/-
+
+const params = () => ({ sens: +$('sens').value / 100, noise: +$('noise').value / 100 });
+
+const HINTS = {
+  view: 'Kết quả hiện trên ảnh. Chọn chế độ khác để sửa.',
+  sample: 'Chạm vào MỘT viên đứng riêng để làm mẫu kích thước.',
+  plus: 'Chạm vào vùng để +1, hoặc chạm chỗ trống để thêm viên bị sót.',
+  minus: 'Chạm vào vùng để −1 (bỏ nếu nhận nhầm), hoặc chạm điểm xanh để xoá.'
+};
+function setHint() { $('hint').textContent = HINTS[mode]; }
+setHint();
+
+$('modes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.dataset.mode;
+  for (const x of $('modes').children) x.classList.toggle('on', x === b);
+  setHint();
+});
+
+$('sens').addEventListener('input', () => { $('sensOut').textContent = $('sens').value; resegment(); });
+$('noise').addEventListener('input', () => { $('noiseOut').textContent = $('noise').value + '%'; recount(); });
+
+// ---------- Camera ----------
+$('btnCam').addEventListener('click', async () => {
+  if (stream && !still) { stopCamera(); return; }
+  if (stream && still) { backToLive(); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }
+    });
+  } catch (err) {
+    alert('Không mở được camera: ' + err.message + '\nHãy cho phép quyền camera, hoặc dùng "Chọn ảnh".');
+    return;
+  }
+  video.srcObject = stream;
+  await video.play();
+  track = stream.getVideoTracks()[0];
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  $('btnTorch').disabled = !caps.torch;
+  backToLive();
+});
+
+function backToLive() {
+  still = null; seg = null; manual = []; adjust.clear();
+  $('placeholder').style.display = 'none';
+  $('btnShot').disabled = false;
+  $('btnCam').textContent = 'Tắt camera';
+  $('btnReset').disabled = true;
+  $('badgeSub').textContent = 'xem trước';
+  showState('LIVE');
+  liveLoop();
+}
+
+function stopCamera() {
+  cancelAnimationFrame(liveTimer);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null; torchOn = false;
+  $('btnCam').textContent = 'Bật camera';
+  $('btnShot').disabled = true;
+  $('btnTorch').disabled = true;
+  showState('');
+  if (!still) { vctx.clearRect(0, 0, view.width, view.height); $('placeholder').style.display = ''; $('badge').style.display = 'none'; }
+}
+
+$('btnTorch').addEventListener('click', async () => {
+  if (!track) return;
+  torchOn = !torchOn;
+  try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); }
+  catch { torchOn = false; }
+  $('btnTorch').textContent = torchOn ? 'Tắt flash' : 'Đèn flash';
+});
+
+function grab(source, sw, sh, maxSide) {
+  const s = Math.min(1, maxSide / Math.max(sw, sh));
+  const w = Math.round(sw * s), h = Math.round(sh * s);
+  work.width = w; work.height = h;
+  wctx.drawImage(source, 0, 0, w, h);
+  return wctx.getImageData(0, 0, w, h);
+}
+
+let lastLive = 0;
+function liveLoop(t = 0) {
+  if (!stream || still) return;
+  liveTimer = requestAnimationFrame(liveLoop);
+  if (t - lastLive < 180 || !video.videoWidth) return;   // ~5 khung/giây là đủ
+  lastLive = t;
+  const img = grab(video, video.videoWidth, video.videoHeight, LIVE_MAX);
+  const s = segment(img.data, img.width, img.height, params().sens);
+  const refArea = refFrac ? refFrac * img.width * img.height : null;
+  const r = countComps(s, refArea, params().noise);
+  render(img, s, r.total, false);
+}
+
+$('btnShot').addEventListener('click', () => {
+  if (!stream || !video.videoWidth) return;
+  cancelAnimationFrame(liveTimer);
+  setStill(grab(video, video.videoWidth, video.videoHeight, STILL_MAX));
+  $('btnCam').textContent = 'Chụp lại';
+  showState('ẢNH ĐÃ CHỤP');
+});
+
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    if (stream) stopCamera();
+    setStill(grab(img, img.naturalWidth, img.naturalHeight, STILL_MAX));
+    URL.revokeObjectURL(img.src);
+    showState('ẢNH');
+  };
+  img.src = URL.createObjectURL(f);
+  e.target.value = '';
+});
+
+function setStill(img) {
+  still = img; manual = []; adjust.clear();
+  $('placeholder').style.display = 'none';
+  $('btnReset').disabled = false;
+  $('badgeSub').textContent = 'vật thể';
+  resegment();
+}
+
+function resegment() {
+  if (!still) return;
+  seg = segment(still.data, still.width, still.height, params().sens);
+  adjust.clear();
+  recount();
+}
+
+function recount() {
+  if (!still || !seg) return;
+  const N = still.width * still.height;
+  const r = countComps(seg, refFrac ? refFrac * N : null, params().noise);
+  seg.ref = r.ref;
+  let total = manual.length;
+  for (const c of seg.comps) {
+    const a = adjust.get(c.id) || 0;
+    c.final = Math.max(0, c.count + a);
+    total += c.final;
+  }
+  render(still, seg, total, true);
+}
+
+$('btnReset').addEventListener('click', () => {
+  manual = []; adjust.clear(); refFrac = null;
+  recount();
+});
+
+// ---------- Vẽ kết quả ----------
+const COL = { one: [74, 222, 128], many: [251, 146, 60] };
+
+function render(img, s, total, isStill) {
+  const { w, h, labels, comps } = s;
+  if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+  const out = new ImageData(new Uint8ClampedArray(img.data), w, h);
+  const o = out.data;
+  const byId = new Array(comps.length + 1);
+  for (const c of comps) byId[c.id] = c;
+  const val = c => isStill ? c.final : c.count;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, L = labels[i];
+      if (!L) continue;
+      const c = byId[L], n = val(c);
+      if (!n) continue;
+      const col = n > 1 ? COL.many : COL.one;
+      const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1 ||
+        labels[i - 1] !== L || labels[i + 1] !== L || labels[i - w] !== L || labels[i + w] !== L;
+      const a = edge ? 0.95 : 0.28, j = i * 4;
+      o[j] = o[j] * (1 - a) + col[0] * a;
+      o[j + 1] = o[j + 1] * (1 - a) + col[1] * a;
+      o[j + 2] = o[j + 2] * (1 - a) + col[2] * a;
+    }
+  }
+  vctx.putImageData(out, 0, 0);
+
+  // Đánh số theo thứ tự đọc (trên→dưới, trái→phải) để dễ soát lại
+  const ref = s.ref || 100;
+  const fs = Math.max(11, Math.min(30, Math.sqrt(ref) * 0.45));
+  vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
+  vctx.font = `700 ${fs}px system-ui,sans-serif`;
+  const shown = comps.filter(c => val(c) > 0)
+    .sort((a, b) => (Math.round(a.cy / (Math.sqrt(ref) * 1.2)) - Math.round(b.cy / (Math.sqrt(ref) * 1.2))) || a.cx - b.cx);
+  let k = 0;
+  for (const c of shown) {
+    const n = val(c);
+    const label = isStill ? (n > 1 ? `${k + 1}–${k + n}` : `${k + 1}`) : (n > 1 ? `×${n}` : '');
+    k += n;
+    if (!label) { dot(c.cx, c.cy, Math.max(3, fs * 0.25), '#4ade80'); continue; }
+    pill(label, c.cx, c.cy, fs, n > 1 ? '#fb923c' : 'rgba(0,0,0,.65)', n > 1 ? '#1a0d00' : '#fff');
+  }
+  for (const m of manual) {
+    k++;
+    dot(m.x, m.y, fs * 0.9, '#60a5fa');
+    vctx.fillStyle = '#04122a'; vctx.fillText(String(k), m.x, m.y + 1);
+  }
+
+  $('total').textContent = total;
+  $('badge').style.display = 'block';
+}
+
+function dot(x, y, r, color) {
+  vctx.beginPath(); vctx.arc(x, y, r, 0, Math.PI * 2); vctx.fillStyle = color; vctx.fill();
+}
+function pill(text, x, y, fs, bg, fg) {
+  const tw = vctx.measureText(text).width + fs * 0.7, th = fs * 1.35;
+  vctx.fillStyle = bg;
+  vctx.beginPath();
+  if (vctx.roundRect) vctx.roundRect(x - tw / 2, y - th / 2, tw, th, th / 2);
+  else vctx.rect(x - tw / 2, y - th / 2, tw, th);
+  vctx.fill();
+  vctx.fillStyle = fg; vctx.fillText(text, x, y + 1);
+}
+
+function showState(t) { $('state').textContent = t; $('state').style.display = t ? 'block' : 'none'; }
+
+// ---------- Chạm để sửa ----------
+view.addEventListener('click', e => {
+  if (mode === 'view') return;
+  const rect = view.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width * view.width;
+  const y = (e.clientY - rect.top) / rect.height * view.height;
+
+  // Chọn mẫu dùng được cả khi đang xem trực tiếp
+  if (!still) {
+    if (mode === 'sample' && stream && video.videoWidth) {
+      const img = grab(video, video.videoWidth, video.videoHeight, LIVE_MAX);
+      const s = segment(img.data, img.width, img.height, params().sens);
+      const c = compAt(s, x, y);
+      if (c) { refFrac = c.area / (img.width * img.height); flash('Đã lấy mẫu'); }
+    }
+    return;
+  }
+  if (!seg) return;
+  const c = compAt(seg, x, y);
+  const hitR = Math.max(12, Math.sqrt(seg.ref || 400) * 0.6);
+
+  if (mode === 'sample') {
+    if (!c) return flash('Chạm trúng một viên nhé');
+    refFrac = c.area / (still.width * still.height);
+    adjust.clear();
+    flash('Đã lấy mẫu');
+  } else if (mode === 'plus') {
+    if (c && c.count > 0) adjust.set(c.id, (adjust.get(c.id) || 0) + 1);
+    else manual.push({ x, y });
+  } else if (mode === 'minus') {
+    const mi = manual.findIndex(m => Math.hypot(m.x - x, m.y - y) < hitR);
+    if (mi >= 0) manual.splice(mi, 1);
+    else if (c && c.final > 0) adjust.set(c.id, (adjust.get(c.id) || 0) - 1);
+  }
+  recount();
+});
+
+function compAt(s, x, y) {
+  const xi = Math.round(x), yi = Math.round(y);
+  const R = 6;
+  for (let r = 0; r <= R; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const xx = xi + dx, yy = yi + dy;
+    if (xx < 0 || yy < 0 || xx >= s.w || yy >= s.h) continue;
+    const L = s.labels[yy * s.w + xx];
+    if (L) return s.comps[L - 1];
+  }
+  return null;
+}
+
+let flashT = 0;
+function flash(msg) {
+  $('hint').textContent = '✓ ' + msg;
+  clearTimeout(flashT); flashT = setTimeout(setHint, 1600);
+}
+</script>
+</body>
+</html>

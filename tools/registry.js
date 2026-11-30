@@ -83,4 +83,13 @@ export const tools = [
     keywords: ['thuoc', 'do', 'measure', 'ruler', 'ar', 'camera', 'khoang cach'],
     load: () => import('./thuoc-ar.js'),
   },
+  {
+    id: 'dem-vat-the',
+    name: 'Đếm vật thể',
+    desc: 'Đếm số viên thuốc, ốc vít, hạt… bằng camera điện thoại. Đánh số từng viên để soát lại.',
+    group: 'everyday',
+    icon: 'count',
+    keywords: ['dem', 'count', 'thuoc', 'vien', 'con nhong', 'pill', 'camera', 'so luong'],
+    load: () => import('./dem-vat-the.js'),
+  },
 ];

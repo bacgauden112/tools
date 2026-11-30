@@ -14,3 +14,8 @@
 /thuoc-ar/*
   ! Permissions-Policy
   Permissions-Policy: camera=(self), xr-spatial-tracking=(self), microphone=(), geolocation=()
+
+# Đếm vật thể cần camera
+/dem-vat-the/*
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()

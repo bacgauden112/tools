@@ -14,6 +14,7 @@ Trang công cụ cá nhân chạy trong trình duyệt: HTML, CSS và JavaScript
 | Mật khẩu & UUID | `tools/password.js` | `#mat-khau` |
 | Đổi Unix timestamp | `tools/timestamp.js` | `#thoi-gian` |
 | Thước AR (đo bằng camera, WebXR) | `tools/thuoc-ar.js` + `thuoc-ar/index.html` | `#thuoc-ar`, `/thuoc-ar/` |
+| Đếm vật thể (viên thuốc, ốc vít… bằng camera) | `tools/dem-vat-the.js` + `dem-vat-the/index.html` | `#dem-vat-the`, `/dem-vat-the/` |
 
 ## QR động & Link động
 
