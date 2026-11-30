@@ -80,6 +80,12 @@
     <button id="btnReset" disabled>Bỏ chỉnh sửa</button>
   </div>
 
+  <div class="seg" id="method">
+    <button data-method="ai" id="btnAI">AI nhận viên thuốc</button>
+    <button data-method="color" class="on">Theo màu (mọi vật)</button>
+  </div>
+  <p class="hint" id="aiStatus"></p>
+
   <div class="seg" id="modes">
     <button data-mode="view" class="on">Xem</button>
     <button data-mode="sample">Chọn mẫu</button>
@@ -94,7 +100,7 @@
       <input id="sens" type="range" min="-100" max="100" value="0">
       <output id="sensOut">0</output>
     </div>
-    <div class="slider">
+    <div class="slider" id="rowNoise">
       <label for="noise">Lọc vụn</label>
       <input id="noise" type="range" min="10" max="80" value="35">
       <output id="noiseOut">35%</output>
@@ -365,22 +371,26 @@ const wctx = work.getContext('2d', { willReadFrequently: true });
 
 const LIVE_MAX = 480, STILL_MAX = 1100;
 let stream = null, track = null, torchOn = false, liveTimer = 0;
-let mode = 'view';
-let still = null;          // ImageData ảnh đã chụp
-let seg = null;            // kết quả segment của ảnh tĩnh
-let refFrac = null;        // diện tích 1 vật / diện tích ảnh (do người dùng chọn mẫu)
-let manual = [];           // [{x,y}] điểm thêm tay (toạ độ ảnh tĩnh)
-let adjust = new Map();    // id vùng -> chênh lệch +/-
+let mode = 'view';          // view | sample | plus | minus
+let method = 'color';       // ai | color
+let still = null;           // ImageData ảnh đã chụp
+let seg = null;             // kết quả segment (chế độ theo màu)
+let refFrac = null;         // diện tích 1 vật / diện tích ảnh (Chọn mẫu)
+let manual = [];            // [{x,y}] điểm thêm tay
+let adjust = new Map();     // id vùng -> chênh lệch +/- (theo màu)
+let aiRaw = null, aiDets = [], aiRemoved = new Set(); // chế độ AI
 
 const params = () => ({ sens: +$('sens').value / 100, noise: +$('noise').value / 100 });
+const aiConf = () => Math.min(0.6, Math.max(0.12, 0.35 - 0.2 * params().sens));
 
 const HINTS = {
   view: 'Kết quả hiện trên ảnh. Chọn chế độ khác để sửa.',
   sample: 'Chạm vào MỘT viên đứng riêng để làm mẫu kích thước.',
   plus: 'Chạm vào vùng để +1, hoặc chạm chỗ trống để thêm viên bị sót.',
-  minus: 'Chạm vào vùng để −1 (bỏ nếu nhận nhầm), hoặc chạm điểm xanh để xoá.'
+  minus: 'Chạm vào vùng/khung để −1 (bỏ nếu nhận nhầm), hoặc chạm điểm xanh để xoá.'
 };
-function setHint() { $('hint').textContent = HINTS[mode]; }
+const AI_HINTS = { ...HINTS, plus: 'Chạm vào viên bị sót để thêm.', sample: 'Chế độ AI không cần chọn mẫu.' };
+function setHint() { $('hint').textContent = (method === 'ai' ? AI_HINTS : HINTS)[mode]; }
 setHint();
 
 $('modes').addEventListener('click', e => {
@@ -390,10 +400,126 @@ $('modes').addEventListener('click', e => {
   setHint();
 });
 
-$('sens').addEventListener('input', () => { $('sensOut').textContent = $('sens').value; resegment(); });
-$('noise').addEventListener('input', () => { $('noiseOut').textContent = $('noise').value + '%'; recount(); });
+$('sens').addEventListener('input', () => { $('sensOut').textContent = $('sens').value; refresh(true); });
+$('noise').addEventListener('input', () => { $('noiseOut').textContent = $('noise').value + '%'; refresh(false); });
 
-// ---------- Camera ----------
+// ---------------- AI: YOLO chạy bằng ONNX Runtime Web ----------------
+const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const MODEL_URL = '/dem-vat-the/pill.onnx';
+const AI_SIZE = 640;
+const ai = { available: false, session: null, loading: null, busy: false };
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = res; el.onerror = () => rej(new Error('Không tải được ' + src));
+    document.head.appendChild(el);
+  });
+}
+function setAIStatus(t) { $('aiStatus').textContent = t; }
+
+async function checkModel() {
+  try {
+    const r = await fetch(MODEL_URL, { method: 'HEAD', cache: 'no-store' });
+    const type = r.headers.get('content-type') || '', len = +r.headers.get('content-length') || 0;
+    return r.ok && !type.includes('text/html') && (len === 0 || len > 100000);
+  } catch { return false; }
+}
+
+function ensureAI() {
+  if (ai.session) return Promise.resolve(ai.session);
+  if (!ai.loading) {
+    ai.loading = (async () => {
+      setAIStatus('Đang tải model AI (lần đầu khoảng 10 MB)…');
+      await loadScript(ORT_BASE + 'ort.min.js');
+      ort.env.wasm.wasmPaths = ORT_BASE;
+      ai.session = await ort.InferenceSession.create(MODEL_URL, { executionProviders: ['wasm'] });
+      setAIStatus('');
+      return ai.session;
+    })().catch(err => {
+      ai.loading = null;
+      setAIStatus('Lỗi tải model AI: ' + err.message);
+      throw err;
+    });
+  }
+  return ai.loading;
+}
+
+const lbCanvas = document.createElement('canvas');
+lbCanvas.width = lbCanvas.height = AI_SIZE;
+const lbCtx = lbCanvas.getContext('2d', { willReadFrequently: true });
+const srcCanvas = document.createElement('canvas');
+const srcCtx = srcCanvas.getContext('2d');
+
+// Chạy model trên 1 ảnh: co ảnh vào khung 640x640 giữ tỉ lệ (letterbox), trả về output thô
+async function runAI(img) {
+  const session = await ensureAI();
+  const w = img.width, h = img.height, S = AI_SIZE;
+  const s = Math.min(S / w, S / h), nw = Math.round(w * s), nh = Math.round(h * s);
+  const px = Math.floor((S - nw) / 2), py = Math.floor((S - nh) / 2);
+  srcCanvas.width = w; srcCanvas.height = h; srcCtx.putImageData(img, 0, 0);
+  lbCtx.fillStyle = 'rgb(114,114,114)'; lbCtx.fillRect(0, 0, S, S);
+  lbCtx.drawImage(srcCanvas, px, py, nw, nh);
+  const d = lbCtx.getImageData(0, 0, S, S).data, A = S * S, input = new Float32Array(3 * A);
+  for (let i = 0, j = 0; i < A; i++, j += 4) {
+    input[i] = d[j] / 255; input[A + i] = d[j + 1] / 255; input[2 * A + i] = d[j + 2] / 255;
+  }
+  const out = (await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, S, S]) }))[session.outputNames[0]];
+  return { data: out.data, C: out.dims[1], n: out.dims[2], s, px, py, w, h };
+}
+
+// Giải mã output YOLO [1, 4+lớp, N] -> danh sách khung, lọc theo độ tin cậy + NMS
+function decodeAI(raw, conf, iouThr = 0.6) {
+  const { data, C, n, s, px, py, w, h } = raw, boxes = [];
+  for (let i = 0; i < n; i++) {
+    let sc = 0;
+    for (let c = 4; c < C; c++) { const v = data[c * n + i]; if (v > sc) sc = v; }
+    if (sc < conf) continue;
+    const cx = (data[i] - px) / s, cy = (data[n + i] - py) / s, bw = data[2 * n + i] / s, bh = data[3 * n + i] / s;
+    boxes.push({ x1: Math.max(0, cx - bw / 2), y1: Math.max(0, cy - bh / 2), x2: Math.min(w, cx + bw / 2), y2: Math.min(h, cy + bh / 2), cx, cy, score: sc });
+  }
+  boxes.sort((a, b) => b.score - a.score);
+  const keep = [];
+  for (const b of boxes) {
+    if (keep.every(k => iou(k, b) < iouThr)) keep.push(b);
+    if (keep.length >= 2000) break;
+  }
+  return keep;
+}
+function iou(a, b) {
+  const ix = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1));
+  const iy = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+  const I = ix * iy;
+  return I / ((a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - I + 1e-9);
+}
+
+// ---------------- Chọn cách đếm ----------------
+$('method').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.method === 'ai' && !ai.available) {
+    setAIStatus('Chưa có model AI trên trang. Cần train model (xem notebook trong repo, thư mục training/).');
+    return;
+  }
+  setMethod(b.dataset.method);
+});
+
+function setMethod(m) {
+  method = m;
+  for (const x of $('method').children) x.classList.toggle('on', x.dataset.method === m);
+  $('rowNoise').style.display = m === 'ai' ? 'none' : '';
+  setHint();
+  if (m === 'ai') ensureAI().then(() => { if (still) analyzeStill(); }).catch(() => {});
+  else if (still) analyzeStill();
+}
+
+checkModel().then(ok => {
+  ai.available = ok;
+  $('btnAI').disabled = false;
+  if (ok) setMethod('ai');
+  else { $('btnAI').style.opacity = .5; }
+});
+
+// ---------------- Camera ----------------
 $('btnCam').addEventListener('click', async () => {
   if (stream && !still) { stopCamera(); return; }
   if (stream && still) { backToLive(); return; }
@@ -415,7 +541,7 @@ $('btnCam').addEventListener('click', async () => {
 });
 
 function backToLive() {
-  still = null; seg = null; manual = []; adjust.clear();
+  still = null; seg = null; aiRaw = null; manual = []; adjust.clear(); aiRemoved.clear();
   $('placeholder').style.display = 'none';
   $('btnShot').disabled = false;
   $('btnCam').textContent = 'Tắt camera';
@@ -458,10 +584,25 @@ function liveLoop(t = 0) {
   liveTimer = requestAnimationFrame(liveLoop);
   if (t - lastLive < 180 || !video.videoWidth) return;   // ~5 khung/giây là đủ
   lastLive = t;
+
+  if (method === 'ai') {
+    if (ai.busy) return;
+    const img = grab(video, video.videoWidth, video.videoHeight, AI_SIZE);
+    if (!ai.session) { renderPlain(img); return; }
+    ai.busy = true;
+    runAI(img).then(raw => {
+      if (still || !stream || method !== 'ai') return;
+      const dets = decodeAI(raw, aiConf());
+      renderAI(img, dets, new Set(), [], dets.length, false);
+    }).catch(() => {}).finally(() => { ai.busy = false; });
+    return;
+  }
+
   const img = grab(video, video.videoWidth, video.videoHeight, LIVE_MAX);
   const s = segment(img.data, img.width, img.height, params().sens);
   const refArea = refFrac ? refFrac * img.width * img.height : null;
   const r = countComps(s, refArea, params().noise);
+  s.ref = r.ref;
   render(img, s, r.total, false);
 }
 
@@ -487,22 +628,47 @@ $('file').addEventListener('change', e => {
 });
 
 function setStill(img) {
-  still = img; manual = []; adjust.clear();
+  still = img; manual = []; adjust.clear(); aiRemoved.clear(); aiRaw = null; seg = null;
   $('placeholder').style.display = 'none';
   $('btnReset').disabled = false;
-  $('badgeSub').textContent = 'vật thể';
-  resegment();
+  analyzeStill();
 }
 
-function resegment() {
+let analyzeToken = 0;
+async function analyzeStill() {
   if (!still) return;
-  seg = segment(still.data, still.width, still.height, params().sens);
-  adjust.clear();
-  recount();
+  const token = ++analyzeToken;
+  if (method === 'ai') {
+    renderPlain(still);
+    $('badgeSub').textContent = 'đang đếm…';
+    try {
+      const raw = await runAI(still);
+      if (token !== analyzeToken || !still) return;
+      aiRaw = raw; aiRemoved.clear();
+      refresh(false);
+    } catch (err) {
+      $('badgeSub').textContent = 'lỗi AI';
+    }
+  } else {
+    seg = segment(still.data, still.width, still.height, params().sens);
+    adjust.clear();
+    refresh(false);
+  }
 }
 
-function recount() {
-  if (!still || !seg) return;
+// reseg=true khi thanh Độ nhạy thay đổi
+function refresh(reseg) {
+  if (!still) return;
+  if (method === 'ai') {
+    if (!aiRaw) return;
+    aiDets = decodeAI(aiRaw, aiConf());
+    if (reseg) aiRemoved.clear();
+    const total = aiDets.length - aiRemoved.size + manual.length;
+    $('badgeSub').textContent = 'vật thể · AI';
+    renderAI(still, aiDets, aiRemoved, manual, total, true);
+    return;
+  }
+  if (reseg || !seg) { seg = segment(still.data, still.width, still.height, params().sens); adjust.clear(); }
   const N = still.width * still.height;
   const r = countComps(seg, refFrac ? refFrac * N : null, params().noise);
   seg.ref = r.ref;
@@ -512,20 +678,24 @@ function recount() {
     c.final = Math.max(0, c.count + a);
     total += c.final;
   }
+  $('badgeSub').textContent = 'vật thể · theo màu';
   render(still, seg, total, true);
 }
 
 $('btnReset').addEventListener('click', () => {
-  manual = []; adjust.clear(); refFrac = null;
-  recount();
+  manual = []; adjust.clear(); aiRemoved.clear(); refFrac = null;
+  refresh(false);
 });
 
 // ---------- Vẽ kết quả ----------
 const COL = { one: [74, 222, 128], many: [251, 146, 60] };
 
+function fitView(w, h) { if (view.width !== w || view.height !== h) { view.width = w; view.height = h; } }
+function renderPlain(img) { fitView(img.width, img.height); vctx.putImageData(img, 0, 0); }
+
 function render(img, s, total, isStill) {
   const { w, h, labels, comps } = s;
-  if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+  fitView(w, h);
   const out = new ImageData(new Uint8ClampedArray(img.data), w, h);
   const o = out.data;
   const byId = new Array(comps.length + 1);
@@ -554,8 +724,9 @@ function render(img, s, total, isStill) {
   const fs = Math.max(11, Math.min(30, Math.sqrt(ref) * 0.45));
   vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
   vctx.font = `700 ${fs}px system-ui,sans-serif`;
+  const row = Math.sqrt(ref) * 1.2;
   const shown = comps.filter(c => val(c) > 0)
-    .sort((a, b) => (Math.round(a.cy / (Math.sqrt(ref) * 1.2)) - Math.round(b.cy / (Math.sqrt(ref) * 1.2))) || a.cx - b.cx);
+    .sort((a, b) => (Math.round(a.cy / row) - Math.round(b.cy / row)) || a.cx - b.cx);
   let k = 0;
   for (const c of shown) {
     const n = val(c);
@@ -564,14 +735,48 @@ function render(img, s, total, isStill) {
     if (!label) { dot(c.cx, c.cy, Math.max(3, fs * 0.25), '#4ade80'); continue; }
     pill(label, c.cx, c.cy, fs, n > 1 ? '#fb923c' : 'rgba(0,0,0,.65)', n > 1 ? '#1a0d00' : '#fff');
   }
+  drawManual(k, fs);
+  $('total').textContent = total;
+  $('badge').style.display = 'block';
+}
+
+function renderAI(img, dets, removed, manualPts, total, isStill) {
+  fitView(img.width, img.height);
+  vctx.putImageData(img, 0, 0);
+  const kept = dets.map((d, i) => ({ ...d, i })).filter(d => !removed.has(d.i));
+  const sizes = kept.map(d => Math.min(d.x2 - d.x1, d.y2 - d.y1)).sort((a, b) => a - b);
+  const sz = sizes.length ? sizes[sizes.length >> 1] : 40;
+  const fs = Math.max(10, Math.min(26, sz * 0.4));
+  const lw = Math.max(1.5, img.width / 450);
+  vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
+  vctx.font = `700 ${fs}px system-ui,sans-serif`;
+  const row = sz * 1.1;
+  kept.sort((a, b) => (Math.round(a.cy / row) - Math.round(b.cy / row)) || a.cx - b.cx);
+  vctx.lineWidth = lw; vctx.strokeStyle = 'rgba(74,222,128,.95)';
+  for (const d of kept) {
+    vctx.beginPath();
+    if (vctx.roundRect) vctx.roundRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1, Math.min(8, sz / 4));
+    else vctx.rect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1);
+    vctx.stroke();
+  }
+  let k = 0;
+  for (const d of kept) {
+    k++;
+    if (isStill) pill(String(k), d.cx, d.cy, fs, 'rgba(0,0,0,.65)', '#fff');
+    else dot(d.cx, d.cy, Math.max(3, fs * 0.25), '#4ade80');
+  }
+  if (isStill) drawManual(k, fs);
+  $('total').textContent = total;
+  $('badge').style.display = 'block';
+}
+
+function drawManual(start, fs) {
+  let k = start;
   for (const m of manual) {
     k++;
     dot(m.x, m.y, fs * 0.9, '#60a5fa');
     vctx.fillStyle = '#04122a'; vctx.fillText(String(k), m.x, m.y + 1);
   }
-
-  $('total').textContent = total;
-  $('badge').style.display = 'block';
 }
 
 function dot(x, y, r, color) {
@@ -595,6 +800,28 @@ view.addEventListener('click', e => {
   const rect = view.getBoundingClientRect();
   const x = (e.clientX - rect.left) / rect.width * view.width;
   const y = (e.clientY - rect.top) / rect.height * view.height;
+
+  if (method === 'ai') {
+    if (!still || !aiRaw) return;
+    if (mode === 'sample') return flash('Chế độ AI không cần chọn mẫu');
+    const hitR = Math.max(12, view.width / 40);
+    if (mode === 'plus') manual.push({ x, y });
+    else if (mode === 'minus') {
+      const mi = manual.findIndex(m => Math.hypot(m.x - x, m.y - y) < hitR);
+      if (mi >= 0) manual.splice(mi, 1);
+      else {
+        let best = -1, bestA = Infinity;
+        aiDets.forEach((d, i) => {
+          if (aiRemoved.has(i) || x < d.x1 || x > d.x2 || y < d.y1 || y > d.y2) return;
+          const a = (d.x2 - d.x1) * (d.y2 - d.y1) + Math.hypot(d.cx - x, d.cy - y) * 10;
+          if (a < bestA) { bestA = a; best = i; }
+        });
+        if (best >= 0) aiRemoved.add(best);
+      }
+    }
+    refresh(false);
+    return;
+  }
 
   // Chọn mẫu dùng được cả khi đang xem trực tiếp
   if (!still) {
@@ -623,7 +850,7 @@ view.addEventListener('click', e => {
     if (mi >= 0) manual.splice(mi, 1);
     else if (c && c.final > 0) adjust.set(c.id, (adjust.get(c.id) || 0) - 1);
   }
-  recount();
+  refresh(false);
 });
 
 function compAt(s, x, y) {

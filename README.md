@@ -14,7 +14,7 @@ Trang công cụ cá nhân chạy trong trình duyệt: HTML, CSS và JavaScript
 | Mật khẩu & UUID | `tools/password.js` | `#mat-khau` |
 | Đổi Unix timestamp | `tools/timestamp.js` | `#thoi-gian` |
 | Thước AR (đo bằng camera, WebXR) | `tools/thuoc-ar.js` + `thuoc-ar/index.html` | `#thuoc-ar`, `/thuoc-ar/` |
-| Đếm vật thể (viên thuốc, ốc vít… bằng camera) | `tools/dem-vat-the.js` + `dem-vat-the/index.html` | `#dem-vat-the`, `/dem-vat-the/` |
+| Đếm vật thể (viên thuốc, ốc vít… bằng camera; có chế độ AI) | `tools/dem-vat-the.js` + `dem-vat-the/index.html` | `#dem-vat-the`, `/dem-vat-the/` |
 
 ## QR động & Link động
 
@@ -51,6 +51,12 @@ Dòng nào trong `_redirects` trùng tên sẽ được ưu tiên hơn KV. File 
 3. Commit và push. Cloudflare Pages tự deploy lại sau khoảng 1 phút.
 
 Cần thư viện ngoài? Gọi `await ctx.loadScript('https://cdn.jsdelivr.net/npm/ten-thu-vien@x.y.z/file.js')` bên trong tool. Thư viện chỉ được tải khi mở tool đó, nên trang chủ vẫn nhẹ.
+
+## Model AI đếm viên thuốc
+
+Chế độ *AI nhận viên thuốc* của tool Đếm vật thể dùng model YOLO11n ở `dem-vat-the/pill.onnx`, chạy bằng ONNX Runtime Web (tải từ jsDelivr khi cần). Chưa có file này thì trang chỉ dùng cách đếm theo màu.
+
+Train lại model: mở `training/train_pill_yolo.ipynb` trên Google Colab (runtime T4 GPU), cần Roboflow API key miễn phí. Notebook gộp các bộ ảnh viên thuốc công khai trên Roboflow Universe, train rồi xuất `pill.onnx`; thay file đó vào `dem-vat-the/` và push.
 
 ## Chạy thử trên máy
 
