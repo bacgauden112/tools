@@ -19,3 +19,5 @@
 /dem-vat-the/*
   ! Permissions-Policy
   Permissions-Policy: camera=(self), microphone=(), geolocation=()
+/dem-vat-the/pill.onnx
+  Cache-Control: public, max-age=3600
