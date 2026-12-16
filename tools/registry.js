@@ -8,6 +8,7 @@ export const groups = [
   { id: 'media', name: 'Ảnh & QR' },
   { id: 'dev', name: 'Lập trình' },
   { id: 'everyday', name: 'Tiện ích' },
+  { id: 'business', name: 'Bán hàng' },
 ];
 
 export const tools = [
@@ -91,5 +92,14 @@ export const tools = [
     icon: 'count',
     keywords: ['dem', 'count', 'thuoc', 'vien', 'con nhong', 'pill', 'camera', 'so luong'],
     load: () => import('./dem-vat-the.js'),
+  },
+  {
+    id: 'tinh-lai',
+    name: 'Tính lãi hàng Trung Quốc',
+    desc: 'Nhập giá tệ, cân nặng, kích thước, giá bán và phí sàn để ra giá vốn về tay, lãi và biên lãi cho hàng 1688, Taobao, Tmall.',
+    group: 'business',
+    icon: 'coin',
+    keywords: ['1688', 'taobao', 'tmall', 'nhap hang', 'gia von', 'loi nhuan', 'bien lai', 'ty gia', 'te', 'order', 'ky gui', 'can nang the tich', 'phi san', 'shopee'],
+    load: () => import('./tinh-lai.js'),
   },
 ];

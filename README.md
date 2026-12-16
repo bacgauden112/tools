@@ -15,6 +15,7 @@ Trang công cụ cá nhân chạy trong trình duyệt: HTML, CSS và JavaScript
 | Đổi Unix timestamp | `tools/timestamp.js` | `#thoi-gian` |
 | Thước AR (đo bằng camera, WebXR) | `tools/thuoc-ar.js` + `thuoc-ar/index.html` | `#thuoc-ar`, `/thuoc-ar/` |
 | Đếm vật thể (viên thuốc, ốc vít… bằng camera; có chế độ AI) | `tools/dem-vat-the.js` + `dem-vat-the/index.html` | `#dem-vat-the`, `/dem-vat-the/` |
+| Tính lãi hàng nhập từ Trung Quốc (giá vốn về tay, lãi, biên lãi, giá hoà vốn) | `tools/tinh-lai.js` | `#tinh-lai` |
 
 ## QR động & Link động
 
@@ -41,7 +42,7 @@ Dòng nào trong `_redirects` trùng tên sẽ được ưu tiên hơn KV. File 
      id: 'ten-tool',              // dùng làm đường dẫn: /#ten-tool
      name: 'Tên hiển thị',
      desc: 'Một câu mô tả ngắn',
-     group: 'everyday',           // media | dev | everyday (hoặc thêm nhóm mới trong `groups`)
+     group: 'everyday',           // media | dev | everyday | business (hoặc thêm nhóm mới trong `groups`)
      icon: 'tool',                // tên icon trong assets/icons.js
      keywords: ['tu khoa', 'tim kiem'],
      load: () => import('./ten-tool.js'),
