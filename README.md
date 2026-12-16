@@ -15,7 +15,7 @@ Trang công cụ cá nhân chạy trong trình duyệt: HTML, CSS và JavaScript
 | Đổi Unix timestamp | `tools/timestamp.js` | `#thoi-gian` |
 | Thước AR (đo bằng camera, WebXR) | `tools/thuoc-ar.js` + `thuoc-ar/index.html` | `#thuoc-ar`, `/thuoc-ar/` |
 | Đếm vật thể (viên thuốc, ốc vít… bằng camera; có chế độ AI) | `tools/dem-vat-the.js` + `dem-vat-the/index.html` | `#dem-vat-the`, `/dem-vat-the/` |
-| Tính lãi hàng nhập từ Trung Quốc (giá vốn về tay, lãi, biên lãi, giá hoà vốn) | `tools/tinh-lai.js` | `#tinh-lai` |
+| Tính lãi hàng nhập từ Trung Quốc (giá vốn về tay, lãi, biên lãi, giá hoà vốn; danh sách so sánh và nút copy sang Claude để phân tích) | `tools/tinh-lai.js` | `#tinh-lai` |
 
 ## QR động & Link động
 

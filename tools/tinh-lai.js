@@ -1,8 +1,14 @@
 // Tính lãi hàng nhập từ Trung Quốc (1688, Taobao, Tmall) về bán ở Việt Nam.
 // Ra giá vốn về tay 1 sản phẩm, lãi, biên lãi, giá hoà vốn và giá bán để đạt biên mong muốn.
 // Số điền sẵn chỉ là ví dụ. Số người dùng nhập được nhớ trong trình duyệt (localStorage).
+// Có danh sách so sánh nhiều món và nút copy sang Claude (xem claude-prompt.js). Trang không tự gửi gì ra ngoài.
+
+import { buildClaudePrompt } from './claude-prompt.js';
 
 const STORE = 'tinh-lai:v1';
+const LIST_STORE = 'tinh-lai:list:v1';
+const GOAL_STORE = 'tinh-lai:goal:v1';
+const TEXT_KEYS = ['name', 'link', 'note'];
 
 // Số ví dụ, chưa phải báo giá thật của đơn vị nào.
 export const DEFAULTS = {
@@ -100,9 +106,20 @@ function field(key, hint = '') {
     ${hint ? `<small class="note">${hint}</small>` : ''}</label>`;
 }
 
-export default function mount(root, { copy, toast }) {
-  let v = { ...DEFAULTS };
+function textField(key, label, hint, area = false) {
+  const ctl = area
+    ? `<textarea class="textarea tl-note" data-k="${key}" data-t="text" rows="3" placeholder="${hint}"></textarea>`
+    : `<input class="input" data-k="${key}" data-t="text" autocomplete="off" placeholder="${hint}">`;
+  return `<label class="field"><span>${label}</span>${ctl}</label>`;
+}
+
+export default function mount(root, { copy, toast, escapeHtml }) {
+  let v = { ...DEFAULTS, name: '', link: '', note: '' };
   try { Object.assign(v, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(LIST_STORE) || '[]'); if (!Array.isArray(list)) list = []; } catch {}
+  let goal = '';
+  try { goal = localStorage.getItem(GOAL_STORE) || ''; } catch {}
 
   root.innerHTML = `
     <style>
@@ -123,6 +140,12 @@ export default function mount(root, { copy, toast }) {
       .tl-warn { color: var(--warn); }
       .tl-bad { color: var(--bad); }
       .tl-banner { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 13px; }
+      .tl-note { min-height: 72px; font-family: inherit; font-size: 14px; }
+      .tl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+      .tl-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--sunk); }
+      .tl-list .tl-li-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .tl-list .tl-li-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tl-list .tl-li-main span { font-size: 12px; color: var(--muted); }
       @media (max-width: 820px) {
         .tl-side { position: static; }
         .tl-sticky { position: sticky; bottom: 0; z-index: 5; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
@@ -134,6 +157,12 @@ export default function mount(root, { copy, toast }) {
     <div class="split">
       <div class="stack">
         <p class="tl-banner">Số điền sẵn chỉ là <b>ví dụ</b>, chưa phải báo giá thật. Hãy thay tỷ giá, phí đặt hàng hộ và cước bằng số mà đơn vị đặt hàng hộ báo cho bạn. Số bạn nhập được nhớ trên máy này.</p>
+
+        <div class="panel stack">
+          <h2 class="tl-sec">Sản phẩm</h2>
+          <div class="grid2">${textField('name', 'Tên sản phẩm', 'Ví dụ: Đèn ngủ cảm biến')}${textField('link', 'Link 1688, Taobao, Tmall', 'https://…')}</div>
+          ${textField('note', 'Ghi chú cho Claude', 'Đã bán bao nhiêu, tỷ lệ khách quay lại (回头率), số sao, đánh giá xấu hay gặp, đối thủ trên Shopee…', true)}
+        </div>
 
         <div class="panel stack">
           <h2 class="tl-sec">Hàng trên 1688, Taobao, Tmall</h2>
@@ -174,8 +203,23 @@ export default function mount(root, { copy, toast }) {
         </div>
 
         <div class="row">
-          <button id="tl-copy" class="btn" type="button">Chép kết quả</button>
+          <button id="tl-copy" class="ghost" type="button">Chép kết quả</button>
           <button id="tl-reset" class="ghost" type="button">Về số ví dụ</button>
+        </div>
+
+        <div class="panel stack" id="tl-ai">
+          <h2 class="tl-sec">Nhờ Claude phân tích</h2>
+          <p class="note">Thêm các món đang cân nhắc vào danh sách, rồi bấm copy và dán vào Claude Desktop. Claude sẽ chấm điểm, chỉ ra rủi ro, so sánh và viết báo cáo. Trang này không tự gửi dữ liệu đi đâu.</p>
+          <div class="row">
+            <button id="tl-add" class="ghost" type="button">Thêm món này vào danh sách</button>
+          </div>
+          <ul class="tl-list" id="tl-list"></ul>
+          <label class="field"><span>Hoàn cảnh của bạn (tuỳ chọn)</span>
+            <input class="input" id="tl-goal" autocomplete="off" placeholder="Ví dụ: vốn 20 triệu, bán trên Shopee, mới bắt đầu"></label>
+          <div class="row">
+            <button id="tl-claude" class="btn" type="button"></button>
+            <button id="tl-clear" class="ghost" type="button" hidden>Xoá danh sách</button>
+          </div>
         </div>
       </div>
 
@@ -190,6 +234,7 @@ export default function mount(root, { copy, toast }) {
     inputs.forEach((el) => {
       const k = el.dataset.k;
       if (el.tagName === 'SELECT') el.value = String(v[k]);
+      else if (el.dataset.t === 'text') el.value = v[k] || '';
       else el.value = el.dataset.t === 'money' ? showMoney(v[k]) : showDec(v[k]);
     });
     root.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === v.mode)));
@@ -243,6 +288,7 @@ export default function mount(root, { copy, toast }) {
     $('#tl-sticky').innerHTML = `<span>Vốn <b class="mono">${vnd(r.landed)}</b></span><span>Lãi <b class="mono ${mCls}">${vnd(r.profit)} · ${pct(r.margin)}</b></span>`;
 
     summary = [
+      ...(v.name ? [`Sản phẩm: ${v.name}`] : []),
       `Giá 1688: ${num(v.cny)} tệ, tỷ giá ${vnd(v.rate)}, ${r.qty} cái`,
       `Giá vốn về tay: ${vnd(r.landed)}/cái`,
       `  Tiền hàng ${vnd(r.goods)}, ship nội địa ${vnd(r.shipCn)}, đặt hàng hộ ${vnd(r.orderFee)}, cước về VN ${vnd(r.intl)}${r.other ? `, phí khác ${vnd(r.other)}` : ''}`,
@@ -256,7 +302,7 @@ export default function mount(root, { copy, toast }) {
     const k = el.dataset.k;
     const t = el.dataset.t;
     const read = () => {
-      v[k] = el.tagName === 'SELECT' ? +el.value : t === 'money' ? parseMoney(el.value) : t === 'int' ? Math.floor(parseDec(el.value)) : parseDec(el.value);
+      v[k] = el.tagName === 'SELECT' ? +el.value : t === 'text' ? el.value : t === 'money' ? parseMoney(el.value) : t === 'int' ? Math.floor(parseDec(el.value)) : parseDec(el.value);
       save();
       render();
     };
@@ -271,12 +317,68 @@ export default function mount(root, { copy, toast }) {
   }));
   $('#tl-copy').addEventListener('click', () => copy(summary));
   $('#tl-reset').addEventListener('click', () => {
-    v = { ...DEFAULTS };
+    v = { ...DEFAULTS, name: '', link: '', note: '' };
     try { localStorage.removeItem(STORE); } catch {}
     fill(); render();
     toast('Đã về số ví dụ');
   });
 
+  /* ---------- Danh sách so sánh và copy sang Claude ---------- */
+  const numbersOf = (obj) => { const o = {}; for (const k of Object.keys(DEFAULTS)) o[k] = obj[k] ?? DEFAULTS[k]; return o; };
+  const toProduct = (item) => {
+    const inputs = numbersOf(item);
+    return { name: item.name, link: item.link, note: item.note, inputs, result: calc(inputs) };
+  };
+  const saveList = () => { try { localStorage.setItem(LIST_STORE, JSON.stringify(list)); } catch {} };
+
+  function renderList() {
+    $('#tl-list').innerHTML = list.map((it, i) => {
+      const r = calc(numbersOf(it));
+      const cls = !Number.isFinite(r.margin) || r.margin < 0 ? 'tl-bad' : r.margin < 0.1 ? 'tl-warn' : '';
+      return `<li>
+        <div class="tl-li-main"><b>${escapeHtml(it.name || `Món ${i + 1} (chưa đặt tên)`)}</b>
+          <span class="mono">Vốn ${vnd(r.landed)} · Lãi <span class="${cls}">${vnd(r.profit)} · ${pct(r.margin)}</span></span></div>
+        <button class="ghost sm" type="button" data-open="${i}">Mở</button>
+        <button class="ghost sm" type="button" data-del="${i}" aria-label="Bỏ ${escapeHtml(it.name || `món ${i + 1}`)} khỏi danh sách">Bỏ</button>
+      </li>`;
+    }).join('');
+    $('#tl-claude').textContent = list.length ? `Copy ${list.length} món cho Claude` : 'Copy món này cho Claude';
+    $('#tl-clear').hidden = !list.length;
+  }
+
+  $('#tl-add').addEventListener('click', () => {
+    const item = { ...numbersOf(v), name: (v.name || '').trim(), link: (v.link || '').trim(), note: (v.note || '').trim() };
+    const same = list.findIndex((it) => (item.link && it.link === item.link) || (item.name && it.name === item.name));
+    if (same >= 0) { list[same] = item; toast('Đã cập nhật món trong danh sách'); }
+    else { list.push(item); toast(`Đã thêm, danh sách có ${list.length} món`); }
+    saveList(); renderList();
+  });
+  $('#tl-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.open != null) {
+      const it = list[+b.dataset.open];
+      v = { ...DEFAULTS, ...it };
+      save(); fill(); render();
+      toast(`Đang xem ${it.name || 'món đã chọn'}`);
+      root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (b.dataset.del != null) {
+      list.splice(+b.dataset.del, 1);
+      saveList(); renderList();
+    }
+  });
+  $('#tl-goal').value = goal;
+  $('#tl-goal').addEventListener('input', (e) => { goal = e.target.value; try { localStorage.setItem(GOAL_STORE, goal); } catch {} });
+  $('#tl-claude').addEventListener('click', () => {
+    const products = list.length ? list.map(toProduct) : [toProduct(v)];
+    copy(buildClaudePrompt(products, { goal }), 'Đã copy, giờ dán vào Claude Desktop');
+  });
+  $('#tl-clear').addEventListener('click', () => {
+    if (!confirm('Xoá cả danh sách so sánh?')) return;
+    list = []; saveList(); renderList();
+  });
+
   fill();
   render();
+  renderList();
 }
