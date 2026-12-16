@@ -43,3 +43,27 @@ export const pageTmallTable = {
     <table class="tm-tableAttr"><tr><th>容量</th><td>500ml</td></tr><tr><th>材质</th><td>316不锈钢</td></tr><tr><th>毛重</th><td>0.45kg</td></tr></table>
   </body></html>`,
 };
+
+// Dựng theo ảnh chụp trang Tmall thật anh gửi ngày 16/12/2026 (giao diện mới): có nhãn "超值优选" trước tên,
+// giá sau ưu đãi "店铺优惠后 ¥1998", giá trước ưu đãi "优惠前¥2271", tab "宝贝描述" có chữ title trong JSON.
+export const pageTmallNew = {
+  url: 'https://detail.tmall.com/item.htm?id=7012345&skuId=1',
+  html: `<!doctype html><html><head><title>睿游folio7户外可骑行便携折叠野营营地车-tmall.com天猫</title></head><body>
+    <div class="ShopHeader--root"><span class="shopName">睿游旗舰店</span></div>
+    <div class="MainTitle--root"><span class="MainTitle--tag">超值优选</span><h1 class="MainTitle--mainTitle--2OrrwrD">超值优选 睿游folio7户外可骑行便携折叠野营营地车</h1></div>
+    <div class="ItemHeader--salesDesc">已售 200+</div>
+    <div class="Price--root">
+      <div class="Price--priceWrap"><span class="Price--labelText">店铺优惠后</span><span class="Price--symbol">¥</span><span class="Price--priceText--2nLbVda">1998</span></div>
+      <div class="Price--extraPrice"><span>优惠前</span><span class="Price--extraPriceText">¥2271</span></div>
+    </div>
+    <div>已享受: 官方立减12%省273元</div>
+    <div class="Tabs--root"><span>用户评价</span><span>参数信息</span><span>图文详情</span></div>
+    <script>window.__ICE_APP_CONTEXT__ = {"loaderData":{"home":{"data":{"res":{
+      "tabs":[{"title":"宝贝描述"},{"title":"用户评价"}],
+      "componentsVO":{"extensionInfoVO":{"infos":[{"title":"参数","items":[
+        {"title":"品牌","text":["睿游"]},{"title":"型号","text":["Folio7"]},{"title":"材质","text":["铝合金"]},
+        {"title":"承重","text":["150kg"]},{"title":"产品重量","text":["23kg"]},{"title":"收纳尺寸","text":["90*55*30cm"]}]}]}},
+      "recommend":[{"title":"其他商品 户外折叠推车 大容量 露营车"}]
+    }}}}};</script>
+  </body></html>`,
+};

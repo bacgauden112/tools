@@ -4,7 +4,7 @@ import { calc } from '../lib/tinh-lai-calc.js';
 import { getFees, getPrefs, getProduct, setProduct, itemDefaults } from '../lib/settings.js';
 import { translate, engineLabel } from '../lib/translate.js';
 import { vnd, num, pct, esc, readInput, showInput } from '../lib/format.js';
-import { extractProduct, detectSite, productId, weightFromAttrs, SITE_NAME } from './extract.js';
+import { extractProduct, detectSite, productId, weightFromAttrs, dimsFromAttrs, SITE_NAME } from './extract.js';
 
 const TOOLS_URL = 'https://tools.anhdq1102.workers.dev/#tinh-lai';
 
@@ -90,6 +90,7 @@ input { font: 13px "JetBrains Mono", ui-monospace, Consolas, monospace; color: v
   border-radius: 7px; padding: 5px 7px; width: 100%; }
 input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 input.edited { border-color: var(--accent); }
+input.example { border-color: var(--warn); border-style: dashed; }
 .out { background: var(--sunk); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .big { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .big b { font-size: 20px; }
@@ -150,24 +151,37 @@ export async function start() {
 
   function inp(k) {
     const [label, unit, type] = F[k];
-    return `<label>${label} (${unit})<input data-k="${k}" data-t="${type}" inputmode="${type === 'dec' ? 'decimal' : 'numeric'}" autocomplete="off"></label>`;
+    const ph = k === 'price' ? ' placeholder="Nhập giá bán"' : '';
+    return `<label>${label} (${unit})<input data-k="${k}" data-t="${type}" inputmode="${type === 'dec' ? 'decimal' : 'numeric'}" autocomplete="off"${ph}></label>`;
   }
 
   // Giá trị đang dùng: số mặc định ← số đọc từ trang ← số người dùng đã sửa cho sản phẩm này
-  function values() {
+  // Giá bán không lấy số ví dụ: mỗi sản phẩm một giá, số ví dụ 149.000đ dễ làm lãi sai lệch rất xa.
+  function pageValues() {
     const fromPage = {};
     if (product?.priceCny) fromPage.cny = product.priceCny;
     const w = weightFromAttrs(product?.attrs);
     if (w) fromPage.weight = w;
-    return { ...itemDefaults(), ...fromPage, ...saved.values };
+    const d = dimsFromAttrs(product?.attrs);
+    if (d) [fromPage.dimL, fromPage.dimW, fromPage.dimH] = d;
+    return fromPage;
+  }
+  function values() {
+    return { ...itemDefaults(), price: 0, ...pageValues(), ...saved.values };
+  }
+  // Ô nào đang dùng số ví dụ (chưa đọc được từ trang, chưa sửa)
+  function exampleKeys() {
+    const page = pageValues();
+    return ['weight', 'dimL', 'dimW', 'dimH', 'shipCn'].filter((k) => !(k in page) && !(k in saved.values));
   }
 
   function fill() {
     const v = values();
     for (const el of inputs) {
       if (shadow.activeElement === el) continue;
-      el.value = showInput(v[el.dataset.k], el.dataset.t);
+      el.value = el.dataset.k === 'price' && !v.price ? '' : showInput(v[el.dataset.k], el.dataset.t);
       el.classList.toggle('edited', el.dataset.k in saved.values);
+      el.classList.toggle('example', exampleKeys().includes(el.dataset.k));
     }
   }
 
@@ -175,16 +189,21 @@ export async function start() {
   function render() {
     const v = { ...values(), ...fees };
     const r = calc(v);
-    const cls = !Number.isFinite(r.margin) || r.margin < 0 ? 'bad' : r.margin < 0.1 ? 'warn' : 'ok';
+    const hasPrice = v.price > 0;
+    const cls = !hasPrice ? '' : !Number.isFinite(r.margin) || r.margin < 0 ? 'bad' : r.margin < 0.1 ? 'warn' : 'ok';
+    const ex = exampleKeys();
+    const exNames = [ex.includes('weight') && 'cân nặng', ex.some((k) => k.startsWith('dim')) && 'kích thước', ex.includes('shipCn') && 'ship nội địa'].filter(Boolean);
     const intl = v.mode === 'm3' ? `${num(r.m3, 5)} m³ × ${vnd(v.perM3)}` : `${num(r.chargeKg, 3)} kg × ${vnd(v.perKg)}${r.volKg > v.weight ? ' (theo thể tích)' : ''}`;
     $('out').innerHTML = `
       <div class="big"><span class="label">Giá vốn về tay / 1 sản phẩm</span><b class="mono">${vnd(r.landed)}</b></div>
       <div class="kpi">
-        <div><span class="label">Lãi / 1 sản phẩm</span><b class="mono ${cls}">${vnd(r.profit)}</b></div>
-        <div><span class="label">Biên lãi</span><b class="mono ${cls}">${pct(r.margin)}</b></div>
+        <div><span class="label">Lãi / 1 sản phẩm</span><b class="mono ${cls}">${hasPrice ? vnd(r.profit) : '–'}</b></div>
+        <div><span class="label">Biên lãi</span><b class="mono ${cls}">${hasPrice ? pct(r.margin) : '–'}</b></div>
         <div><span class="label">Giá hoà vốn</span><b class="mono">${vnd(r.breakEven)}</b></div>
         <div><span class="label">Giá để lãi ${num(v.target, 1)}%</span><b class="mono">${vnd(r.targetPrice)}</b></div>
       </div>
+      ${hasPrice ? '' : '<div class="note warn">Nhập giá bán ở Việt Nam để ra lãi. Giá hoà vốn và giá để đạt biên lãi ở trên đã tính sẵn.</div>'}
+      ${exNames.length ? `<div class="note warn">${exNames.join(', ')} đang là số ví dụ vì trang không ghi. Sửa ô viền vàng cho đúng sản phẩm, nhất là hàng to, nặng.</div>` : ''}
       <details><summary>Chi tiết</summary><table>
         <tr><td>Tiền hàng<small>${num(v.cny)} tệ × ${vnd(v.rate)}</small></td><td class="mono">${vnd(r.goods)}</td></tr>
         <tr><td>Ship nội địa TQ<small>${num(v.shipCn)} tệ chia ${r.qty} cái</small></td><td class="mono">${vnd(r.shipCn)}</td></tr>
@@ -192,9 +211,9 @@ export async function start() {
         <tr><td>Cước về Việt Nam<small>${intl}</small></td><td class="mono">${vnd(r.intl)}</td></tr>
         ${r.other ? `<tr><td>Phí khác</td><td class="mono">${vnd(r.other)}</td></tr>` : ''}
         <tr><td>Phí sàn ${num(v.platform)}%, quảng cáo, đóng gói, dự phòng ${num(v.reserve)}%</td><td class="mono">−${vnd(r.platform + v.ads + v.pack + r.reserve)}</td></tr>
-        <tr><td>Vốn cả lô ${r.qty} cái / lãi cả lô nếu bán hết</td><td class="mono">${vnd(r.lotCost)}<br>${vnd(r.lotProfit)}</td></tr>
+        <tr><td>Vốn cả lô ${r.qty} cái${hasPrice ? ' / lãi cả lô nếu bán hết' : ''}</td><td class="mono">${vnd(r.lotCost)}${hasPrice ? '<br>' + vnd(r.lotProfit) : ''}</td></tr>
       </table></details>`;
-    $('sum').innerHTML = `<span class="${cls}">${vnd(r.profit)} · ${pct(r.margin)}</span>`;
+    $('sum').innerHTML = hasPrice ? `<span class="${cls}">${vnd(r.profit)} · ${pct(r.margin)}</span>` : `Vốn ${vnd(r.landed)}`;
     $('fees').innerHTML = `Phí đang dùng: tỷ giá ${vnd(v.rate)}/tệ, đặt hộ ${num(v.orderFee)}%, cước ${v.mode === 'm3' ? vnd(v.perM3) + '/m³' : vnd(v.perKg) + '/kg'}, sàn ${num(v.platform)}%, quảng cáo ${vnd(v.ads)}, đóng gói ${vnd(v.pack)}.
       <a href="#" id="editfees">Sửa phí</a> · <a href="${TOOLS_URL}" target="_blank" rel="noopener">Trang tính lãi</a>`;
     $('editfees').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.sendMessage({ type: 'open-options' }); });
@@ -205,7 +224,7 @@ export async function start() {
       location.href,
       `Giá nhập ${num(v.cny)} tệ, tỷ giá ${vnd(v.rate)}, ${r.qty} cái`,
       `Giá vốn về tay: ${vnd(r.landed)}/cái`,
-      `Giá bán ${vnd(v.price)} → lãi ${vnd(r.profit)}/cái (biên ${pct(r.margin)})`,
+      hasPrice ? `Giá bán ${vnd(v.price)} → lãi ${vnd(r.profit)}/cái (biên ${pct(r.margin)})` : 'Chưa nhập giá bán',
       `Giá hoà vốn ${vnd(r.breakEven)}, giá để lãi ${num(v.target, 1)}%: ${vnd(r.targetPrice)}`,
     ].filter(Boolean).join('\n');
   }
@@ -278,7 +297,7 @@ export async function start() {
       setProduct(key, saved);
       render();
     });
-    el.addEventListener('blur', () => { el.value = showInput(values()[el.dataset.k], el.dataset.t); });
+    el.addEventListener('blur', () => { const x = values()[el.dataset.k]; el.value = el.dataset.k === 'price' && !x ? '' : showInput(x, el.dataset.t); });
     el.addEventListener('focus', () => setTimeout(() => el.select(), 0));
     // Không để phím tắt của trang (ví dụ phím tìm kiếm) bắt phím gõ trong ô
     el.addEventListener('keydown', (e) => e.stopPropagation());
@@ -309,17 +328,31 @@ export async function start() {
   fill();
   render();
   await reread();
-  // Trang tải dần (thông số, số đã bán hiện sau), nên đọc lại vài lần trong lúc đầu.
-  for (const ms of [2500, 6000]) {
-    setTimeout(async () => {
-      const before = JSON.stringify(product);
-      const next = await readProduct();
-      if (JSON.stringify(next) !== before && (next.title || !product?.title)) {
-        product = next;
-        renderProduct(); fill(); render();
-      }
-    }, ms);
-  }
+  // Trang tải dần (thông số, giá ưu đãi hiện sau, hoặc chỉ hiện khi bấm tab 参数信息), nên đọc lại khi trang thay đổi.
+  // Giới hạn số lần đọc lại cho đỡ nặng máy.
+  let rereads = 0;
+  let timer = null;
+  const refresh = async () => {
+    if (rereads++ >= 8) { mo.disconnect(); return; }
+    const before = JSON.stringify(product);
+    const next = await readProduct();
+    if (JSON.stringify(next) === before || (!next.title && product?.title)) return;
+    const titleChanged = next.title !== product?.title;
+    const attrsGrew = (next.attrs?.length || 0) > (product?.attrs?.length || 0);
+    product = next;
+    if (titleChanged && saved.tr?.src && saved.tr.src !== product.title) saved.tr = {};
+    renderProduct(); fill(); render();
+    // Có thêm thông số mà đã dịch tên rồi thì dịch nốt
+    if (attrsGrew && saved.tr?.title && (prefs.autoTranslate || trEngine)) doTranslate(false);
+  };
+  const mo = new MutationObserver((list) => {
+    if (list.every((m) => host.contains(m.target) || m.target === host)) return;
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 1500);
+  });
+  mo.observe(document.body, { childList: true, subtree: true });
+  setTimeout(() => mo.disconnect(), 90000);
+
   // Tự dịch nếu cài đặt cho phép. Nếu Chrome cần tải gói dịch lần đầu (cần một cú bấm), người dùng bấm nút Dịch.
   if (prefs.autoTranslate && !saved.tr?.title) {
     const state = await chromeTranslatorState();

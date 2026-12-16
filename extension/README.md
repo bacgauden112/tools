@@ -6,6 +6,8 @@ Mở một trang sản phẩm trên 1688, Taobao hoặc Tmall, góc phải dư�
 - **Dịch** tên và thông số sang tiếng Việt, kèm link tìm sản phẩm tương tự trên Shopee, Lazada để so giá bán ở Việt Nam.
 - **Tính lãi ngay trên trang** bằng đúng công thức của trang [Tính lãi hàng Trung Quốc](https://tools.anhdq1102.workers.dev/#tinh-lai): giá vốn về tay, lãi, biên lãi, giá hoà vốn, giá để đạt biên mong muốn. Giá nhập điền sẵn từ trang; cân nặng điền sẵn nếu thông số có ghi (重量, 毛重…).
 
+Giá bán ở Việt Nam để trống cho tới khi bạn nhập, vì mỗi sản phẩm một giá. Ô viền vàng nét đứt là số ví dụ (trang không ghi cân nặng, kích thước…), nên sửa cho đúng sản phẩm. Nếu thông số chưa hiện, bấm tab 参数信息 trên trang: khung tự đọc lại.
+
 Bấm biểu tượng extension trên thanh công cụ để **dịch từ khoá tiếng Việt sang tiếng Trung** và mở trang tìm kiếm 1688, Taobao, Tmall.
 
 ## Cài trên Windows (Chrome)

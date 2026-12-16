@@ -2,8 +2,8 @@
 // (jsdom được tìm từ thư mục hiện tại, vì repo không có package.json)
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-import { extractProduct, parseCount, parseRate, weightFromAttrs, fromText, productId, detectSite } from '../content/extract.js';
-import { page1688, pageTaobao, pageTmallTable } from './fixtures.mjs';
+import { extractProduct, parseCount, parseRate, weightFromAttrs, dimsFromAttrs, fromText, productId, detectSite } from '../content/extract.js';
+import { page1688, pageTaobao, pageTmallTable, pageTmallNew } from './fixtures.mjs';
 import * as ext from '../lib/tinh-lai-calc.js';
 import * as site from '../../tools/tinh-lai-calc.js';
 
@@ -48,8 +48,8 @@ t('1688 khi không có JSON: chỉ từ HTML', () => {
   assert.deepEqual(p.tiers.map((x) => x.price), [15, 13.5, 12]);
   assert.deepEqual(p.attrs.find(([k]) => k === '材质'), ['材质', '帆布']);
 });
-t('1688 dữ liệu từ page-data (biến window)', () => {
-  const html = page1688.html.replace(/<script>[\s\S]*?<\/script>/, '');
+t('1688 dữ liệu từ page-data (biến window) khi HTML chưa có gì', () => {
+  const html = '<!doctype html><html><head><title></title></head><body></body></html>';
   const data = { result: { data: { Root: { fields: { dataJson: { tempModel: { offerTitle: '测试商品标题', saledCount: 88 } } } } } } };
   const p = extractProduct(load({ ...page1688, html }), [data], 'no text');
   assert.equal(p.title, '测试商品标题');
@@ -69,6 +69,27 @@ t('Tmall bảng thông số', () => {
   assert.equal(p.priceCny, 129);
   assert.equal(p.sales.count, 25000);
   assert.equal(weightFromAttrs(p.attrs), 0.45);
+});
+t('Tmall giao diện mới (theo ảnh anh gửi)', () => {
+  const p = extractProduct(load(pageTmallNew));
+  assert.equal(p.title, '睿游folio7户外可骑行便携折叠野营营地车', 'tên lấy đúng, không phải 宝贝描述, không dính nhãn 超值优选');
+  assert.equal(p.priceCny, 1998, 'giá sau ưu đãi');
+  assert.match(p.priceSource, /店铺优惠后/);
+  assert.equal(p.sales.count, 200);
+  assert.deepEqual(p.attrs.find(([k]) => k === '品牌'), ['品牌', '睿游']);
+  assert.equal(weightFromAttrs(p.attrs), 23, 'lấy 产品重量, bỏ 承重');
+  assert.deepEqual(dimsFromAttrs(p.attrs), [90, 55, 30]);
+});
+t('Tmall: không có JSON thì vẫn ra tên và giá sau ưu đãi', () => {
+  const html = pageTmallNew.html.replace(/<script>[\s\S]*?<\/script>/, '');
+  const p = extractProduct(load({ ...pageTmallNew, html }));
+  assert.equal(p.title, '睿游folio7户外可骑行便携折叠野营营地车');
+  assert.equal(p.priceCny, 1998);
+});
+t('cân nặng: g, 斤, bỏ 承重', () => {
+  assert.equal(weightFromAttrs([['承重', '150kg'], ['毛重', '500g']]), 0.5);
+  assert.equal(weightFromAttrs([['重量', '2斤']]), 1);
+  assert.equal(weightFromAttrs([['最大载重', '100kg']]), null);
 });
 t('không lấy số đánh giá làm số đã bán', () => {
   assert.equal(fromText('评价 356 收藏').sales, null);

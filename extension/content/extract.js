@@ -58,7 +58,9 @@ const price = (v) => {
 const TITLE_KEYS = ['offerTitle', 'subject', 'itemTitle', 'title'];
 const SALES_KEYS = ['saledCount', 'saleCount', 'soldCount', 'sellCount', 'soldQuantity', 'totalSoldQuantity', 'vagueSellCount', 'salesCount', 'sales'];
 const RATE_KEY = /re-?purchase|huitou|repeat.?(buy|rate)|backBuy/i;
-const ATTR_PARENT = /attr|prop|feature|param|spec/i;
+const ATTR_PARENT = /attr|prop|feature|param|spec|items|infos/i;
+// Chữ trên tab, nút… hay nằm dưới khoá title trong JSON, không phải tên sản phẩm
+const NOT_TITLE = /^(宝贝|商品)?(描述|详情|评价|参数|参数信息|推荐|图文详情|宝贝描述|用户评价|看了又看|本店推荐)$/;
 
 function walk(root, visit, budget = 400000) {
   const stack = [[root, '', 0]];
@@ -76,15 +78,26 @@ function walk(root, visit, budget = 400000) {
 }
 
 function pairFrom(o) {
-  const name = o.name ?? o.attributeName ?? o.attrName ?? o.propName ?? o.key ?? o.label;
-  let value = o.value ?? o.values ?? o.attributeValue ?? o.attrValue ?? o.propValue ?? o.text;
-  if (Array.isArray(value)) value = value.map((x) => (typeof x === 'object' ? x?.name ?? x?.value ?? '' : x)).filter(Boolean).join(', ');
+  const keys = Object.keys(o);
+  // Taobao hay để thông số dạng [{"品牌": "睿游"}, {"型号": "Folio7"}]
+  if (keys.length === 1 && (typeof o[keys[0]] === 'string' || typeof o[keys[0]] === 'number')) return okPair(keys[0], o[keys[0]]);
+  const name = o.name ?? o.attributeName ?? o.attrName ?? o.propName ?? o.key ?? o.label ?? o.title;
+  let value = o.value ?? o.values ?? o.attributeValue ?? o.attrValue ?? o.propValue ?? o.text ?? o.subTitle ?? o.valueName;
+  if (Array.isArray(value)) value = value.map((x) => (typeof x === 'object' ? x?.name ?? x?.value ?? x?.text ?? '' : x)).filter(Boolean).join(', ');
+  return okPair(name, value);
+}
+
+function okPair(name, value) {
   if (typeof name !== 'string' || (typeof value !== 'string' && typeof value !== 'number')) return null;
   const k = name.trim();
   const v = String(value).trim();
-  if (!k || !v || k.length > 40 || v.length > 200) return null;
+  if (!k || !v || k.length > 40 || v.length > 200 || /^\d+$/.test(k)) return null;
   return [k, v];
 }
+
+// Tên thông số hay gặp, dùng để chọn đúng mảng thông số (tránh nhầm với danh sách dịch vụ, tab…)
+const SPEC_NAME = /品牌|型号|货号|材质|面料|颜色|尺寸|尺码|规格|重量|毛重|净重|产地|容量|功率|电压|款式|风格|适用|包装|上市|材料|成分|长度|宽度|高度/;
+const scoreAttrs = (pairs) => pairs.filter(([k]) => SPEC_NAME.test(k)).length * 10 + pairs.length;
 
 /** Tìm thông tin sản phẩm trong các object JSON (đã parse). */
 export function fromData(objects) {
@@ -102,12 +115,14 @@ export function fromData(objects) {
         // Thuộc tính: mảng các {name, value} nằm dưới khoá có chữ attr/prop/feature/param/spec
         if (ATTR_PARENT.test(parentKey) && node.length >= 2 && node.length <= 80) {
           const pairs = node.map((x) => (x && typeof x === 'object' && !Array.isArray(x) ? pairFrom(x) : null)).filter(Boolean);
-          if (pairs.length >= Math.max(2, node.length * 0.6) && pairs.length > (found.attrs?.length || 0)) found.attrs = pairs;
+          if (pairs.length >= Math.max(2, node.length * 0.6) && scoreAttrs(pairs) > scoreAttrs(found.attrs || [])) found.attrs = pairs;
         }
         return;
       }
       for (const [k, v] of Object.entries(node)) {
-        if (TITLE_KEYS.includes(k) && typeof v === 'string' && CJK.test(v) && v.length >= 4 && v.length <= 300 && !(k in found.title)) found.title[k] = v.trim();
+        if (TITLE_KEYS.includes(k) && typeof v === 'string' && CJK.test(v) && v.trim().length >= (k === 'title' ? 8 : 4) && v.length <= 300 && !NOT_TITLE.test(v.trim())) {
+          if (!(k in found.title)) found.title[k] = v.trim();
+        }
         if (SALES_KEYS.includes(k) && (typeof v === 'number' || typeof v === 'string') && !(k in found.sales)) {
           const c = parseCount(v);
           if (c != null && c >= 0) found.sales[k] = { count: c, text: String(v) };
@@ -182,6 +197,8 @@ export function fromText(text) {
     if (m) { sales = { count: parseCount(m[1]), text: `${label} ${m[1].trim()}`, label }; break; }
   }
   const r = t.match(/(回头率|复购率)\s*[:：]?\s*([\d.]+)\s*%/);
+  // Giá sau ưu đãi Taobao/Tmall hiện thành chữ: "店铺优惠后 ¥1998", "券后 ¥39.9", "到手价 ¥…"
+  const promo = t.match(/(店铺优惠后|优惠后|券后价?|到手价|折后价?|活动价|新人价)\s*[:：]?\s*[¥￥]\s*(\d+(?:\.\d+)?)/);
   const tiers = [];
   // 1688: "≥2件 ¥15.00" hoặc "¥15.00 ≥2件" / "2-99件 ¥15.00"
   for (const m of t.matchAll(/(?:≥|>=)\s*(\d+)\s*(?:件|个|套|条|双|只|张|把|台|箱|包|PCS|pcs)?\s*[¥￥]\s*(\d+(?:\.\d+)?)/g)) tiers.push({ min: +m[1], price: +m[2] });
@@ -191,27 +208,44 @@ export function fromText(text) {
     repeatRate: r ? parseRate(r[2] + '%') : null,
     repeatLabel: r ? r[1] : null,
     tiers: tiers.length ? tiers.slice(0, 6) : null,
+    promoPrice: promo ? price(promo[2]) : null,
+    promoLabel: promo ? promo[1] : null,
   };
 }
 
 /* ---------- 3. Phần tử HTML ---------- */
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
+/** Tên trên tab trình duyệt, bỏ đuôi tên sàn: "睿游folio7…-tmall.com天猫" → "睿游folio7…". */
+export function docTitle(doc) {
+  const t = clean(doc.title).replace(/\s*[-_|–]\s*(阿里巴巴|1688|淘宝网?|天猫|tmall\.com天猫|tmall\.hk天猫国际|Tmall|Taobao).*$/i, '');
+  return t.length >= 6 && CJK.test(t) && !NOT_TITLE.test(t) ? t : null;
+}
+
 export function titleFromDom(doc) {
-  const sels = ['[class*="mainTitle" i]', '[class*="ItemTitle" i] h1', '[class*="title-text" i]', '.d-title', '[class*="offer-title" i]', 'h1'];
+  const sels = ['[class*="mainTitle" i]', '[class*="ItemTitle" i] h1', '[class*="title-text" i]', '.d-title', '[class*="offer-title" i]', '.tb-main-title', 'h1'];
   for (const s of sels) {
     for (const el of doc.querySelectorAll(s)) {
       const t = clean(el.textContent);
-      if (t.length >= 4 && t.length <= 300 && CJK.test(t)) return t;
+      if (t.length >= 6 && t.length <= 300 && CJK.test(t) && !NOT_TITLE.test(t)) return t;
     }
   }
   const og = doc.querySelector('meta[property="og:title"]')?.content;
-  if (og && CJK.test(og)) return clean(og);
-  const dt = clean(doc.title).replace(/\s*[-_|–]\s*(阿里巴巴|1688|淘宝网?|天猫|tmall\.com天猫|Tmall).*$/i, '');
-  return CJK.test(dt) ? dt : null;
+  return og && CJK.test(og) ? clean(og) : null;
 }
 
-const NOT_PRICE = /orig|old|del|line-?through|before|market|cost|coupon|quan|freight|postage|ship/i;
+/** Chọn tên sản phẩm. Tên trên tab trình duyệt là nguồn chắc nhất; phần tử HTML có thể dính nhãn như "超值优选". */
+export function pickTitle(dom, tab, data) {
+  if (dom && tab) {
+    if (dom === tab || dom.startsWith(tab)) return dom; // tên trên tab bị cắt ngắn
+    if (dom.endsWith(tab)) return tab; // phần tử HTML dính nhãn ở đầu, ví dụ "超值优选 …"
+    if (tab.includes(dom)) return tab;
+    return tab;
+  }
+  return tab || dom || data || null;
+}
+
+const NOT_PRICE = /orig|old|del|line-?through|before|market|cost|coupon|quan|freight|postage|ship|sub-?price|extra/i;
 
 export function priceFromDom(doc) {
   for (const el of doc.querySelectorAll('[class*="price" i]')) {
@@ -219,7 +253,7 @@ export function priceFromDom(doc) {
     if (NOT_PRICE.test(cls) || el.closest('del, s, [class*="orig" i], [class*="line-through" i]')) continue;
     if (el.querySelector('[class*="price" i]')) continue; // chỉ lấy phần tử trong cùng, tránh khối bọc nhiều giá
     const t = clean(el.textContent);
-    if (!t || t.length > 30 || /券|运费|邮费|起/.test(t)) continue;
+    if (!t || t.length > 30 || /券|运费|邮费|起|优惠前|原价|划线|省/.test(t)) continue;
     const m = t.match(/(\d+(?:\.\d+)?)/);
     const p = m && price(m[1]);
     if (p) return p;
@@ -274,21 +308,24 @@ export function extractProduct(doc, dataObjects = [], bodyText) {
   const data = fromData([...dataObjects, ...fromScripts(doc)]);
   const text = fromText(bodyText ?? doc.body?.textContent ?? '');
   const domTitle = titleFromDom(doc);
+  const tabTitle = docTitle(doc);
   const domPrice = priceFromDom(doc);
   const domAttrs = attrsFromDom(doc);
   const tiers = data.tiers || text.tiers;
-  const attrs = (data.attrs?.length || 0) >= domAttrs.length ? data.attrs || [] : domAttrs;
+  const attrs = scoreAttrs(data.attrs || []) >= scoreAttrs(domAttrs) ? data.attrs || [] : domAttrs;
 
-  // 1688 bán sỉ theo bậc: giá bậc đầu là giá chính. Taobao, Tmall: giá đang hiện trên trang (đã trừ khuyến mãi nếu có).
+  // 1688 bán sỉ theo bậc: giá bậc đầu là giá chính.
+  // Taobao, Tmall: giá sau ưu đãi nếu trang có ghi ("店铺优惠后 ¥1998"), không thì giá đang hiện trên trang.
   const tierFirst = site === '1688' && tiers?.[0]?.price;
-  const priceCny = tierFirst || domPrice || tiers?.[0]?.price || data.price || null;
+  const promo = site !== '1688' && text.promoPrice;
+  const priceCny = tierFirst || promo || domPrice || tiers?.[0]?.price || data.price || null;
   return {
     site,
     id: productId(url),
     url,
-    title: data.title || domTitle,
+    title: pickTitle(domTitle, tabTitle, data.title),
     priceCny,
-    priceSource: tierFirst ? 'giá bậc đầu' : domPrice ? 'giá hiện trên trang' : tiers ? 'giá bậc đầu' : data.price ? 'dữ liệu trang' : null,
+    priceSource: tierFirst ? 'giá bậc đầu' : promo ? `giá ${text.promoLabel}` : domPrice ? 'giá hiện trên trang' : tiers ? 'giá bậc đầu' : data.price ? 'dữ liệu trang' : null,
     tiers: tiers || null,
     sales: text.sales || data.sales,
     repeatRate: text.repeatRate ?? data.repeatRate,
@@ -297,12 +334,31 @@ export function extractProduct(doc, dataObjects = [], bodyText) {
   };
 }
 
-/** Gợi ý cân nặng (kg) từ thông số, ví dụ 重量: 300g / 毛重: 0.5kg. */
+/** Gợi ý cân nặng 1 sản phẩm (kg) từ thông số, ví dụ 重量: 300g / 毛重: 0.5kg. Bỏ qua 承重, 载重 (sức chịu tải). */
 export function weightFromAttrs(attrs) {
+  let best = null;
   for (const [k, v] of attrs || []) {
-    if (!/重量|毛重|净重|重/.test(k)) continue;
-    const m = String(v).match(/(\d+(?:\.\d+)?)\s*(kg|KG|千克|公斤|g|G|克)/);
-    if (m) return /kg|千克|公斤/i.test(m[2]) ? +m[1] : +m[1] / 1000;
+    if (!/重量|毛重|净重/.test(k) || /承|载|最大|限/.test(k)) continue;
+    const m = String(v).match(/(\d+(?:\.\d+)?)\s*(kg|KG|Kg|千克|公斤|斤|g|G|克)(?![a-z])/);
+    if (!m) continue;
+    const kg = /kg|千克|公斤/i.test(m[2]) ? +m[1] : m[2] === '斤' ? +m[1] / 2 : +m[1] / 1000;
+    // Ưu tiên cân cả bao bì (毛重, 包装重量)
+    if (best == null || /毛重|包装/.test(k)) best = kg;
   }
-  return null;
+  return best;
+}
+
+/** Gợi ý kích thước đã đóng gói (cm) từ thông số: 包装尺寸 > 收纳/折叠尺寸 > 尺寸. "90*55*60cm" → [90, 55, 60]. */
+export function dimsFromAttrs(attrs) {
+  const rank = (k) => (/包装|外箱|快递/.test(k) ? 3 : /收纳|折叠|收起/.test(k) ? 2 : /尺寸|规格|长宽高/.test(k) && !/展开|使用/.test(k) ? 1 : 0);
+  let best = null;
+  for (const [k, v] of attrs || []) {
+    const r = rank(k);
+    if (!r || (best && best.r >= r)) continue;
+    const m = String(v).match(/(\d+(?:\.\d+)?)\s*(?:cm|CM|mm|MM|厘米|毫米)?\s*[*×xX]\s*(\d+(?:\.\d+)?)\s*(?:cm|CM|mm|MM|厘米|毫米)?\s*[*×xX]\s*(\d+(?:\.\d+)?)\s*(cm|CM|mm|MM|厘米|毫米)?/);
+    if (!m) continue;
+    const f = /mm|毫米/i.test(m[4] || '') ? 0.1 : 1;
+    best = { r, dims: [+m[1] * f, +m[2] * f, +m[3] * f] };
+  }
+  return best?.dims || null;
 }
