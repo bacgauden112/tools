@@ -23,8 +23,8 @@ Cập nhật bản mới: giải nén đè lên thư mục cũ, rồi bấm nút
 
 ## Dịch
 
-- Mặc định dùng bộ dịch có sẵn trong Chrome (chạy trên máy, cần Chrome 138 trở lên). Lần đầu, Chrome cần tải gói dịch Trung → Việt, nên bạn bấm nút **Dịch sang tiếng Việt** một lần.
-- Nếu Chrome trên máy chưa dịch được cặp ngôn ngữ này, extension dùng Google Dịch. Chỉ tên, thông số sản phẩm và từ khoá bạn gõ được gửi đi. Có thể tắt Google Dịch trong Cài đặt.
+- Extension dịch bằng Google Dịch, cả tên, thông số trên trang và từ khoá ở ô tìm kiếm. Chỉ tên, thông số sản phẩm và từ khoá bạn gõ được gửi đi.
+- Có thể tắt tự dịch khi mở trang trong Cài đặt; lúc đó bấm nút **Dịch sang tiếng Việt** khi cần.
 
 ## Dữ liệu lưu ở đâu
 

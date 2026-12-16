@@ -7,7 +7,6 @@ export const FEE_KEYS = ['rate', 'orderFee', 'mode', 'divisor', 'perKg', 'perM3'
 export const ITEM_KEYS = ['cny', 'qty', 'shipCn', 'weight', 'dimL', 'dimW', 'dimH', 'otherLot', 'price'];
 
 export const PREF_DEFAULTS = {
-  translate: 'auto', // 'auto': Chrome dịch trên máy, không được thì Google Dịch | 'local': chỉ trên máy | 'online': luôn Google Dịch
   autoTranslate: true, // tự dịch tên sản phẩm khi mở trang
   showPanel: true, // hiện khung trên trang sản phẩm
 };

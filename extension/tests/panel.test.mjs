@@ -38,7 +38,7 @@ assert.equal(input('cny').value, '15', 'giá nhập lấy từ trang');
 assert.equal(input('weight').value, '0,28', 'cân nặng gợi ý từ thông số 280g');
 assert.match(text('prod'), /12\.000/, 'đã bán');
 assert.match(text('prod'), /45%/, 'tỷ lệ mua lại');
-assert.match(text('prod'), /\[vi\] 女士帆布包/, 'tự dịch tên qua Google Dịch giả khi máy không có Translator');
+assert.match(text('prod'), /\[vi\] 女士帆布包/, 'tự dịch tên qua Google Dịch');
 console.log('ok khung đọc đúng giá, đã bán, mua lại, cân nặng; tự dịch');
 console.log('   ', text('out').slice(0, 160));
 

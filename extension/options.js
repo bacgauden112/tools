@@ -11,8 +11,6 @@ async function load() {
     el.value = el.tagName === 'SELECT' ? String(f[k]) : showInput(f[k], t);
   }
   const p = await getPrefs();
-  const radio = document.querySelector(`#prefs [name="translate"][value="${p.translate}"]`);
-  if (radio) radio.checked = true;
   document.querySelector('#prefs [name="autoTranslate"]').checked = p.autoTranslate;
   document.querySelector('#prefs [name="showPanel"]').checked = p.showPanel;
 }
@@ -31,7 +29,6 @@ document.getElementById('fees').addEventListener('submit', async (e) => {
 document.getElementById('reset').addEventListener('click', async () => { await resetFees(); await load(); say('Đã về số ví dụ.'); });
 document.getElementById('prefs').addEventListener('change', async () => {
   await setPrefs({
-    translate: document.querySelector('#prefs [name="translate"]:checked')?.value || 'auto',
     autoTranslate: document.querySelector('#prefs [name="autoTranslate"]').checked,
     showPanel: document.querySelector('#prefs [name="showPanel"]').checked,
   });

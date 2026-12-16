@@ -267,7 +267,7 @@ export async function start() {
     const texts = [product.title, ...attrs.flatMap(([k, v]) => [k, v])];
     try {
       status('Đang dịch…');
-      const { texts: out, engine } = await translate(texts, { from: 'zh', to: 'vi', mode: prefs.translate, onStatus: status });
+      const { texts: out, engine } = await translate(texts, { from: 'zh', to: 'vi', onStatus: status });
       trEngine = engine;
       saved.tr = { title: out[0], attrs: attrs.map((_, i) => [out[1 + i * 2], out[2 + i * 2]]), engine, src: product.title };
       await setProduct(key, saved);
@@ -353,22 +353,8 @@ export async function start() {
   mo.observe(document.body, { childList: true, subtree: true });
   setTimeout(() => mo.disconnect(), 90000);
 
-  // Tự dịch nếu cài đặt cho phép. Nếu Chrome cần tải gói dịch lần đầu (cần một cú bấm), người dùng bấm nút Dịch.
-  if (prefs.autoTranslate && !saved.tr?.title) {
-    const state = await chromeTranslatorState();
-    // 'available': dịch ngay trên máy. Chưa có gói dịch mà cần tải: chờ người dùng bấm nút (Chrome đòi một cú bấm).
-    const ready = prefs.translate === 'online' || state === 'available' || (prefs.translate === 'auto' && state === 'unavailable');
-    if (ready) doTranslate(false);
-  } else if (saved.tr?.engine) {
-    trEngine = saved.tr.engine;
-  }
-}
-
-async function chromeTranslatorState() {
-  try {
-    if (!globalThis.Translator) return 'unavailable';
-    return await globalThis.Translator.availability({ sourceLanguage: 'zh', targetLanguage: 'vi' });
-  } catch {
-    return 'unavailable';
-  }
+  // Tự dịch bằng Google Dịch nếu cài đặt cho phép. Bản dịch cũ bằng bộ dịch của Chrome thì dịch lại.
+  if (saved.tr?.engine && saved.tr.engine !== 'online') saved.tr = {};
+  if (prefs.autoTranslate && !saved.tr?.title) doTranslate(false);
+  else if (saved.tr?.engine) trEngine = saved.tr.engine;
 }

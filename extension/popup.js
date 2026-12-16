@@ -1,5 +1,4 @@
 import { translate, engineLabel } from './lib/translate.js';
-import { getPrefs } from './lib/settings.js';
 
 const $ = (s) => document.getElementById(s);
 const LAST = 'popup:last';
@@ -28,8 +27,7 @@ $('f').addEventListener('submit', async (e) => {
   if (!vi) return;
   $('go').disabled = true;
   try {
-    const prefs = await getPrefs();
-    const { texts, engine } = await translate([vi], { from: 'vi', to: 'zh', mode: prefs.translate, onStatus: (s) => ($('status').textContent = s) });
+    const { texts, engine } = await translate([vi], { from: 'vi', to: 'zh', onStatus: (s) => ($('status').textContent = s) });
     show(texts[0], `Dịch bằng ${engineLabel(engine)}.`);
     chrome.storage.local.set({ [LAST]: { vi, zh: texts[0] } });
   } catch (err) {
