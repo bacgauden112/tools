@@ -16,12 +16,21 @@ const area = (a) => ({
   remove: async (k) => { delete mem[a][k]; },
 });
 const sent = [];
+const listeners = [];
 globalThis.chrome = {
-  storage: { sync: area('sync'), local: area('local'), onChanged: { addListener() {} } },
+  storage: { sync: area('sync'), local: area('local'), onChanged: { addListener() {}, removeListener() {} } },
   runtime: {
-    sendMessage: async (m) => { sent.push(m); return m.type === 'translate-online' ? { ok: true, texts: m.texts.map((t) => '[vi] ' + t) } : undefined; },
+    id: 'ext',
+    onMessage: { addListener: (f) => listeners.push(f) },
+    sendMessage: async (m) => {
+      sent.push(m);
+      if (m.type === 'translate-online') return { ok: true, texts: m.texts.map((t) => '[vi] ' + t) };
+      if (m.type === 'detach') return { ok: true };
+      return undefined;
+    },
   },
 };
+const tell = (msg) => new Promise((res) => { const r = listeners[0](msg, { id: 'ext' }, res); if (r !== true) setTimeout(() => res(undefined), 0); });
 for (const k of ['document', 'location', 'sessionStorage', 'CustomEvent', 'HTMLElement', 'Event', 'MutationObserver']) globalThis[k] = w[k];
 Object.defineProperty(globalThis, 'navigator', { value: w.navigator, configurable: true });
 w.document.body.innerText = undefined; // jsdom không có innerText: app.js dùng textContent
@@ -69,5 +78,37 @@ await new Promise((r) => setTimeout(r, 2500));
 assert.equal(input('weight').value, '1,2', 'đọc lại khi trang thêm thông số');
 assert.equal(input('dimL').value, '40');
 console.log('ok trang thêm thông số thì khung tự đọc lại (cân 1,2 kg, kích thước 40×30×10)');
+
+// Kéo đi, kéo giãn, nháy đúp về chỗ cũ (jsdom không đo được kích thước nên khung bắt đầu từ 0,0)
+const box = shadow.querySelector('.box');
+const head = shadow.getElementById('head');
+const ptr = (el, type, x, y) => el.dispatchEvent(new w.MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y }));
+ptr(head, 'pointerdown', 100, 100); ptr(head, 'pointermove', 150, 130); ptr(head, 'pointerup', 150, 130);
+assert.equal(box.style.left, '50px'); assert.equal(box.style.top, '30px');
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(mem.local['ui:float'].left, 50, 'nhớ vị trí khung');
+const se = shadow.querySelector('.rz.se');
+ptr(se, 'pointerdown', 0, 0); ptr(se, 'pointermove', 420, 500); ptr(se, 'pointerup', 420, 500);
+assert.equal(box.style.width, '420px'); assert.equal(box.style.height, '500px');
+console.log('ok kéo thanh tiêu đề để di chuyển, kéo góc để co giãn, nhớ vị trí và kích thước');
+head.dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+assert.equal(box.style.left, ''); assert.equal(box.style.width, '');
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(mem.local['ui:float'], undefined, 'nháy đúp thì về góc phải dưới');
+console.log('ok nháy đúp thanh tiêu đề thì khung về chỗ cũ');
+
+// Tách ra cửa sổ riêng rồi gắn lại
+shadow.getElementById('detach').click();
+await new Promise((r) => setTimeout(r, 10));
+assert.ok(sent.some((m) => m.type === 'detach'), 'xin mở cửa sổ riêng');
+assert.ok(box.classList.contains('detached'), 'khung trên trang thu lại khi đã tách');
+assert.ok(sent.some((m) => m.type === 'product' && m.key === '1688:712345678901'), 'gửi dữ liệu trang sang cửa sổ riêng');
+const info = await tell({ type: 'get-product' });
+assert.equal(info.key, '1688:712345678901'); assert.equal(info.product.priceCny, 15);
+const again = await tell({ type: 'reread' });
+assert.equal(again.product.attrs.length, info.product.attrs.length);
+await tell({ type: 'attach' });
+assert.ok(!box.classList.contains('detached'), 'đóng cửa sổ riêng thì khung hiện lại');
+console.log('ok tách ra cửa sổ riêng, cửa sổ lấy được dữ liệu trang, đóng thì gắn lại');
 console.log('\nmessages gửi đi:', sent.map((m) => m.type).join(', '));
 process.exit(0);

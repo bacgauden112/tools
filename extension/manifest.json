@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tính lãi 1688 · Taobao",
   "short_name": "Tính lãi",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Đọc giá, số đã bán, tỷ lệ mua lại, thông số trên trang 1688, Taobao, Tmall; dịch sang tiếng Việt và tính lãi ngay trên trang.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_popup": "popup.html", "default_title": "Dịch từ khoá tìm hàng" },

@@ -1,4 +1,4 @@
-// Service worker: dịch qua Google Dịch (khi Chrome không dịch được trên máy) và mở trang cài đặt.
+// Service worker: dịch qua Google Dịch, mở trang cài đặt, và quản lý cửa sổ tính lãi tách riêng khỏi trang.
 // Chỉ gửi chữ cần dịch (tên, thông số sản phẩm, từ khoá) tới translate.googleapis.com, không gửi gì khác.
 
 const GTX = 'https://translate.googleapis.com/translate_a/single';
@@ -30,6 +30,48 @@ async function translateMany(texts, from, to) {
   return out;
 }
 
+// ---- Cửa sổ riêng: mỗi tab sản phẩm có tối đa 1 cửa sổ panel.html?tab=<id> ----
+// Ghi nhớ tab nào đang tách ở chrome.storage.session (mất khi đóng Chrome), kích thước cửa sổ ở chrome.storage.local.
+const WIN_KEY = 'ui:window';
+async function windows() { return (await chrome.storage.session.get('detached')).detached || {}; } // { tabId: windowId }
+async function saveWindows(map) { await chrome.storage.session.set({ detached: map }); }
+
+async function openWindow(tabId) {
+  const map = await windows();
+  if (map[tabId]) {
+    try { await chrome.windows.update(map[tabId], { focused: true }); return; } catch { delete map[tabId]; }
+  }
+  const b = (await chrome.storage.local.get(WIN_KEY))[WIN_KEY] || {};
+  const w = await chrome.windows.create({
+    url: chrome.runtime.getURL(`panel.html?tab=${tabId}`),
+    type: 'popup',
+    width: b.width || 460,
+    height: b.height || 780,
+    ...(b.left != null ? { left: b.left, top: b.top } : {}),
+  });
+  map[tabId] = w.id;
+  await saveWindows(map);
+}
+
+async function closeWindow(tabId) {
+  const map = await windows();
+  if (map[tabId]) await chrome.windows.remove(map[tabId]).catch(() => {});
+}
+
+chrome.windows.onRemoved.addListener(async (windowId) => {
+  const map = await windows();
+  const tabId = Object.keys(map).find((t) => map[t] === windowId);
+  if (!tabId) return;
+  delete map[tabId];
+  await saveWindows(map);
+  chrome.tabs.sendMessage(+tabId, { type: 'attach' }).catch(() => {});
+});
+chrome.windows.onBoundsChanged?.addListener(async (w) => {
+  const map = await windows();
+  if (Object.values(map).includes(w.id)) chrome.storage.local.set({ [WIN_KEY]: { left: w.left, top: w.top, width: w.width, height: w.height } });
+});
+chrome.tabs.onRemoved.addListener((tabId) => closeWindow(tabId));
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
   if (msg?.type === 'translate-online') {
@@ -39,4 +81,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return true;
   }
   if (msg?.type === 'open-options') chrome.runtime.openOptionsPage();
+  const tabId = sender.tab?.id;
+  if (tabId == null) return;
+  if (msg?.type === 'panel-state') { windows().then((m) => reply({ detached: !!m[tabId] })); return true; }
+  if (msg?.type === 'detach') { openWindow(tabId).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }
+  if (msg?.type === 'focus-window') openWindow(tabId);
+  if (msg?.type === 'close-window') closeWindow(tabId);
 });
