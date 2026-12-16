@@ -1,0 +1,45 @@
+// Trang giả lập, dựng theo cấu trúc thường gặp của 1688 / Taobao. KHÔNG phải HTML thật chép từ sàn:
+// dùng để kiểm tra logic đọc dữ liệu, không chứng minh được bộ chọn khớp với giao diện sàn hiện tại.
+export const page1688 = {
+  url: 'https://detail.1688.com/offer/712345678901.html?spm=a',
+  html: `<!doctype html><html><head><title>女士帆布包大容量托特包 - 阿里巴巴</title></head><body>
+    <div class="title-content"><h1>女士帆布包大容量托特包 简约单肩包</h1></div>
+    <div class="price-wrapper">
+      <div class="price-original-sku"><span class="price-text">¥18.00</span></div>
+      <div class="step-price"><span class="price-num">15.00</span><span>≥2件</span></div>
+    </div>
+    <div class="price-box">≥2件 ¥15.00 ≥100件 ¥13.50 ≥500件 ¥12.00</div>
+    <div class="sale-info">90天内已售 1.2万+ 件 · 评价 356</div>
+    <div class="shop-info"><span>回头率</span> <span>45%</span></div>
+    <div class="offer-attr-list">
+      <div class="offer-attr-item"><span class="offer-attr-item-name">材质</span><span class="offer-attr-item-value">帆布</span></div>
+      <div class="offer-attr-item"><span class="offer-attr-item-name">颜色</span><span class="offer-attr-item-value">米白色,黑色</span></div>
+      <div class="offer-attr-item"><span class="offer-attr-item-name">重量</span><span class="offer-attr-item-value">280g</span></div>
+    </div>
+    <script>window.__INIT_DATA = {"globalData":{"tempModel":{"offerTitle":"女士帆布包大容量托特包 简约单肩包","saledCount":12345},
+      "orderParamModel":{"orderParam":{"skuParam":{"skuRangePrices":[{"beginAmount":"2","price":"15.00"},{"beginAmount":"100","price":"13.50"},{"beginAmount":"500","price":"12.00"}]}}},
+      "featureAttributes":[{"name":"材质","values":["帆布"]},{"name":"颜色","values":["米白色","黑色"]},{"name":"重量","values":["280g"]},{"name":"风格","values":["简约"]}]}};</script>
+  </body></html>`,
+};
+
+export const pageTaobao = {
+  url: 'https://item.taobao.com/item.htm?id=81234567890&spm=x',
+  html: `<!doctype html><html><head><title>夏季冰丝阔腿裤女-淘宝网</title></head><body>
+    <div class="ItemHeader--root"><div class="ItemTitle--root"><h1 class="mainTitle--O1XCl8e2">夏季冰丝阔腿裤女 高腰垂感</h1></div></div>
+    <div class="Price--root"><span class="Price--priceText--2nLbVda">39.90</span><span class="Price--originPrice">¥89</span></div>
+    <div class="ItemHeader--salesDesc">已售 3000+</div>
+    <div class="emphasisParamsInfoItem--x"><div class="emphasisParamsInfoItemTitle">面料</div><div class="emphasisParamsInfoItemSubTitle">冰丝</div></div>
+    <div class="generalParamsInfoItem--y"><span class="generalParamsInfoItemTitle">尺码</span><span class="generalParamsInfoItemSubTitle">S M L XL</span></div>
+    <div class="generalParamsInfoItem--y"><span class="generalParamsInfoItemTitle">颜色分类</span><span class="generalParamsInfoItemSubTitle">黑色 白色</span></div>
+  </body></html>`,
+};
+
+export const pageTmallTable = {
+  url: 'https://detail.tmall.com/item.htm?id=6001',
+  html: `<!doctype html><html><head><title>保温杯 316不锈钢-tmall.com天猫</title></head><body>
+    <h1>保温杯 316不锈钢 大容量</h1>
+    <span class="tm-price">129.00</span>
+    <div>月销量 2.5万+</div>
+    <table class="tm-tableAttr"><tr><th>容量</th><td>500ml</td></tr><tr><th>材质</th><td>316不锈钢</td></tr><tr><th>毛重</th><td>0.45kg</td></tr></table>
+  </body></html>`,
+};

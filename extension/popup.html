@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Dịch từ khoá tìm hàng</title>
+  <link rel="stylesheet" href="lib/page.css">
+  <style> body { width: 360px; padding: 12px; } </style>
+</head>
+<body class="stack">
+  <div class="row" style="justify-content: space-between">
+    <h1>Tìm hàng bằng tiếng Việt</h1>
+    <a href="options.html" target="_blank">Cài đặt</a>
+  </div>
+  <form id="f" class="panel">
+    <label>Từ khoá tiếng Việt
+      <textarea id="vi" rows="2" placeholder="Ví dụ: túi vải canvas nữ cỡ lớn"></textarea></label>
+    <button class="primary" id="go" type="submit">Dịch sang tiếng Trung</button>
+    <div class="out" id="zh" aria-live="polite"></div>
+    <div class="row" id="links" hidden>
+      <button type="button" id="copy">Chép</button>
+      <a id="l1688" target="_blank" rel="noopener">Tìm trên 1688</a>
+      <a id="ltb" target="_blank" rel="noopener">Taobao</a>
+      <a id="ltm" target="_blank" rel="noopener">Tmall</a>
+    </div>
+    <p class="note" id="status"></p>
+  </form>
+  <p class="note">Mở một trang sản phẩm 1688, Taobao hoặc Tmall để thấy khung tính lãi ở góc phải. Bạn có thể sửa từ tiếng Trung ở trên trước khi bấm tìm.</p>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

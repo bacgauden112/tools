@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Cài đặt · Tính lãi 1688 · Taobao</title>
+  <link rel="stylesheet" href="lib/page.css">
+  <style> body { max-width: 640px; margin: 0 auto; padding: 24px 16px; } </style>
+</head>
+<body class="stack">
+  <h1>Cài đặt extension Tính lãi</h1>
+  <p class="note">Số điền sẵn chỉ là <b>ví dụ</b>, giống trang tính lãi trên Hộp Đồ Nghề. Hãy thay bằng số mà đơn vị đặt hàng hộ báo cho bạn. Phí ở đây dùng cho mọi sản phẩm; giá bán, cân nặng, số lượng thì sửa riêng trong khung trên từng trang sản phẩm.</p>
+
+  <form id="fees" class="panel">
+    <h2>Phí đặt hàng hộ và vận chuyển</h2>
+    <div class="grid2">
+      <label>Tỷ giá (đ/tệ)<input data-k="rate" data-t="money" inputmode="numeric"></label>
+      <label>Phí đặt hàng hộ (% tiền hàng)<input data-k="orderFee" data-t="dec" inputmode="decimal"></label>
+    </div>
+    <div class="grid2">
+      <label>Cách tính cước về Việt Nam
+        <select data-k="mode" data-t="text"><option value="kg">Theo kg</option><option value="m3">Theo khối (m³)</option></select></label>
+      <label>Hệ số quy đổi thể tích
+        <select data-k="divisor" data-t="int"><option value="5000">D×R×C ÷ 5000 (phổ biến)</option><option value="6000">D×R×C ÷ 6000</option></select></label>
+    </div>
+    <div class="grid2">
+      <label>Cước theo kg (đ/kg)<input data-k="perKg" data-t="money" inputmode="numeric"></label>
+      <label>Cước theo khối (đ/m³)<input data-k="perM3" data-t="money" inputmode="numeric"></label>
+    </div>
+    <h2>Bán ở Việt Nam</h2>
+    <div class="grid2">
+      <label>Phí sàn (% giá bán)<input data-k="platform" data-t="dec" inputmode="decimal"></label>
+      <label>Quảng cáo cho 1 đơn (đ)<input data-k="ads" data-t="money" inputmode="numeric"></label>
+    </div>
+    <div class="grid2">
+      <label>Đóng gói 1 đơn (đ)<input data-k="pack" data-t="money" inputmode="numeric"></label>
+      <label>Dự phòng lỗi, hoàn (% giá vốn)<input data-k="reserve" data-t="dec" inputmode="decimal"></label>
+    </div>
+    <div class="grid2">
+      <label>Biên lãi mong muốn (%)<input data-k="target" data-t="dec" inputmode="decimal"></label>
+    </div>
+    <div class="row">
+      <button class="primary" type="submit">Lưu phí</button>
+      <button type="button" id="reset">Về số ví dụ</button>
+      <span class="note" id="saved" role="status"></span>
+    </div>
+  </form>
+
+  <form id="prefs" class="panel">
+    <h2>Dịch</h2>
+    <label class="check"><input type="radio" name="translate" value="auto"> Chrome dịch trên máy; nếu máy chưa dịch được thì dùng Google Dịch</label>
+    <label class="check"><input type="radio" name="translate" value="local"> Chỉ Chrome dịch trên máy (không gửi chữ ra ngoài)</label>
+    <label class="check"><input type="radio" name="translate" value="online"> Luôn dùng Google Dịch</label>
+    <label class="check"><input type="checkbox" name="autoTranslate"> Tự dịch tên và thông số khi mở trang sản phẩm</label>
+    <label class="check"><input type="checkbox" name="showPanel"> Hiện khung tính lãi trên trang sản phẩm</label>
+    <p class="note">Chrome dịch trên máy cần Chrome 138 trở lên. Lần đầu Chrome tải gói dịch tiếng Trung sang tiếng Việt, nên bạn bấm nút Dịch một lần. Google Dịch chỉ nhận tên, thông số sản phẩm và từ khoá bạn gõ.</p>
+  </form>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

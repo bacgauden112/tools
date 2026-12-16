@@ -17,6 +17,10 @@ Trang công cụ cá nhân chạy trong trình duyệt: HTML, CSS và JavaScript
 | Đếm vật thể (viên thuốc, ốc vít… bằng camera; có chế độ AI) | `tools/dem-vat-the.js` + `dem-vat-the/index.html` | `#dem-vat-the`, `/dem-vat-the/` |
 | Tính lãi hàng nhập từ Trung Quốc (giá vốn về tay, lãi, biên lãi, giá hoà vốn) | `tools/tinh-lai.js` | `#tinh-lai` |
 
+## Extension Chrome cho 1688, Taobao, Tmall
+
+Thư mục `extension/` là extension Chrome (Manifest V3): đọc giá, số đã bán, tỷ lệ mua lại, thông số trên trang sản phẩm, dịch sang tiếng Việt và tính lãi ngay trên trang bằng cùng công thức với tool *Tính lãi* (`tools/tinh-lai-calc.js`). Cách cài và cách sửa xem `extension/README.md`. Thư mục này không được phục vụ trên site (xem `.assetsignore`).
+
 ## QR động & Link động
 
 QR động chứa link ngắn `https://tools.anhdq1102.workers.dev/go/<tên-ngắn>`. Đích của link được lưu trong **Cloudflare KV**, nên đổi đích không cần in lại mã và không cần commit.
