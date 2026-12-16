@@ -302,10 +302,122 @@ export function attrsFromDom(doc) {
  * @param {object[]} dataObjects  object JSON từ page-data.js (có thể rỗng)
  * @param {string} [bodyText]     chữ trên trang (innerText); bỏ trống thì dùng textContent
  */
+/* ---------- Phân loại (SKU): màu, cỡ, phiên bản… ---------- */
+const MAX_SKUS = 300;
+const skuName = (v) => clean(v?.name ?? v?.text ?? v?.value ?? v?.title ?? v);
+const skuPrice = (info) => {
+  if (!info || typeof info !== 'object') return null;
+  // Taobao, Tmall: price.priceText là giá đang bán; subPrice / promotionPrice là giá sau ưu đãi nếu có
+  const cands = [info.subPrice?.priceText, info.promotionPrice?.priceText, info.price?.priceText, info.priceText,
+    info.discountPrice, info.promotionPrice, info.price, info.salePrice].map((x) => (typeof x === 'object' ? null : price(x))).filter(Boolean);
+  return cands.length ? Math.min(...cands) : null;
+};
+const skuStock = (info) => {
+  const n = parseInt(info?.quantity ?? info?.stock ?? info?.canBookCount ?? info?.quantityText ?? '', 10);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Đọc phân loại từ JSON của trang. Trả về { props, list } hoặc null. */
+export function skusFromData(objects) {
+  let base = null, info = null, m1688 = null, skuMap = null;
+  for (const obj of objects) {
+    walk(obj, (node) => {
+      if (Array.isArray(node)) return;
+      if (!base && Array.isArray(node.props) && Array.isArray(node.skus) && node.props[0]?.values && node.skus.some((x) => x?.propPath)) base = node;
+      if (!info && node.sku2info && typeof node.sku2info === 'object') info = node.sku2info;
+      if (!m1688 && Array.isArray(node.skuProps) && node.skuInfoMap && typeof node.skuInfoMap === 'object') m1688 = node;
+      if (!skuMap && node.skuMap && typeof node.skuMap === 'object' && Object.keys(node.skuMap).some((k) => k.startsWith(';'))) skuMap = node.skuMap;
+    });
+  }
+  // Taobao, Tmall giao diện mới: skuBase { props: [{ pid, name, values: [{ vid, name }] }], skus: [{ propPath: "pid:vid;pid:vid", skuId }] }
+  if (base) {
+    const props = base.props.map((p) => ({ name: skuName(p), values: (p.values || []).map((v) => ({ name: skuName(v), image: v.image || null })) }));
+    const valName = {};
+    base.props.forEach((p) => (p.values || []).forEach((v) => (valName[`${p.pid}:${v.vid}`] = skuName(v))));
+    const list = base.skus.slice(0, MAX_SKUS).map((x) => {
+      const names = String(x.propPath || '').split(';').filter(Boolean).map((pv) => valName[pv] || pv);
+      const i = info?.[x.skuId];
+      return { id: String(x.skuId), names, price: skuPrice(i), stock: skuStock(i) };
+    });
+    return { props, list };
+  }
+  // 1688: skuModel { skuProps: [{ prop, value: [{ name }] }], skuInfoMap: { "红色&gt;S": { skuId, price, discountPrice, canBookCount } } }
+  if (m1688) {
+    const props = m1688.skuProps.map((p) => ({ name: clean(p.prop ?? p.name), values: (p.value || p.values || []).map((v) => ({ name: skuName(v), image: v.imageUrl || v.image || null })) }));
+    const list = Object.entries(m1688.skuInfoMap).slice(0, MAX_SKUS).map(([k, i]) => ({
+      id: String(i?.skuId ?? k),
+      names: String(i?.specAttrs || k).split(/&gt;|>/).map(clean).filter(Boolean),
+      price: skuPrice(i),
+      stock: skuStock(i),
+    }));
+    return { props, list };
+  }
+  // Taobao giao diện cũ: skuMap { ";pid:vid;pid:vid;": { price, stock, skuId } }, tên phân loại lấy ở trang
+  if (skuMap) {
+    const list = Object.entries(skuMap).slice(0, MAX_SKUS).map(([k, i]) => ({
+      id: String(i?.skuId ?? k), path: k.split(';').filter(Boolean), names: [], price: skuPrice(i), stock: skuStock(i),
+    }));
+    return { props: [], list, needNames: true };
+  }
+  return null;
+}
+
+/** Đọc phân loại hiện trên trang (nút chọn màu, cỡ…). Dùng khi JSON không có, hoặc để lấy tên cho skuMap. */
+export function skusFromDom(doc) {
+  const props = [];
+  const names = {};
+  // Tmall/Taobao mới: [class*=skuItem] chứa nhãn và các [class*=valueItem]; Taobao cũ: dl.J_Prop / ul.J_TSaleProp li[data-value]
+  const groups = doc.querySelectorAll('[class*="skuItem"], [class*="SkuItem"], dl.J_Prop, dl.tb-prop, [class*="sku-prop"]');
+  for (const g of groups) {
+    if (g.parentElement?.closest('[class*="skuItem"], [class*="SkuItem"], dl.J_Prop, dl.tb-prop')) continue;
+    const label = clean(g.querySelector('[class*="labelText"], [class*="ItemLabel"], [class*="label"], dt')?.textContent).replace(/[:：]$/, '');
+    const items = [...g.querySelectorAll('[class*="valueItem"]:not([class*="valueItem"] *), li[data-value]')];
+    const values = [];
+    let selected = null;
+    for (const it of items) {
+      const name = clean(it.getAttribute('title') || it.querySelector('[class*="valueItemText"], span')?.textContent || it.textContent);
+      if (!name || name.length > 60) continue;
+      const pv = it.getAttribute('data-value');
+      if (pv) names[pv] = name;
+      if (/selected|active|isSelected|tb-selected/i.test(it.className || '')) selected = name;
+      values.push({ name, image: null });
+    }
+    if (label && values.length) props.push({ name: label, values, selected });
+  }
+  return { props, names };
+}
+
+function readSkus(doc, objects, url) {
+  const data = skusFromData(objects);
+  const dom = skusFromDom(doc);
+  let skus = null;
+  if (data?.list?.length) {
+    skus = data;
+    if (data.needNames) {
+      data.list.forEach((x) => (x.names = x.path.map((pv) => dom.names[pv] || pv)));
+      skus.props = dom.props;
+      delete data.needNames;
+    }
+    data.list.forEach((x) => delete x.path);
+    if (!skus.props?.length && dom.props.length) skus.props = dom.props;
+  } else if (dom.props.length) {
+    skus = { props: dom.props, list: [] };
+  }
+  if (!skus) return null;
+  const want = new URL(url, 'https://x/').searchParams.get('skuId');
+  const picked = dom.props.map((p) => p.selected).filter(Boolean);
+  const sel = (want && skus.list.find((x) => x.id === want)) ||
+    (picked.length && skus.list.find((x) => picked.every((n) => x.names.includes(n)))) || null;
+  skus.selectedId = sel?.id || null;
+  skus.props = (skus.props || []).map(({ name, values }) => ({ name, values }));
+  return skus;
+}
+
 export function extractProduct(doc, dataObjects = [], bodyText) {
   const url = doc.location?.href || doc.URL;
   const site = detectSite(url);
-  const data = fromData([...dataObjects, ...fromScripts(doc)]);
+  const objects = [...dataObjects, ...fromScripts(doc)];
+  const data = fromData(objects);
   const text = fromText(bodyText ?? doc.body?.textContent ?? '');
   const domTitle = titleFromDom(doc);
   const tabTitle = docTitle(doc);
@@ -331,6 +443,7 @@ export function extractProduct(doc, dataObjects = [], bodyText) {
     repeatRate: text.repeatRate ?? data.repeatRate,
     repeatLabel: text.repeatLabel || (data.repeatRate != null ? '回头率' : null),
     attrs,
+    skus: readSkus(doc, objects, url),
   };
 }
 

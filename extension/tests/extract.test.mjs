@@ -104,3 +104,31 @@ t('công thức hai nơi là một', () => {
   console.log('   ví dụ mặc định: vốn', Math.round(r.landed), 'lãi', Math.round(r.profit));
 });
 console.log(`\n${n} bài kiểm tra đạt`);
+
+// ---- Phân loại SKU ----
+{
+  const { pageTmallSku, page1688Sku } = await import('./fixtures.mjs');
+  const { JSDOM } = (await import('node:module')).createRequire(process.cwd() + '/')('jsdom');
+  const t = extractProduct(new JSDOM(pageTmallSku.html, { url: pageTmallSku.url }).window.document, []);
+  assert.equal(t.skus.list.length, 4, 'Tmall: 4 phân loại');
+  assert.deepEqual(t.skus.props.map((p) => p.name), ['颜色分类', '尺码']);
+  assert.deepEqual(t.skus.list[0], { id: '4367694716639', names: ['黑色', '均码'], price: 3.8, stock: 999 }, 'giá sau ưu đãi của phân loại');
+  assert.equal(t.skus.list[1].price, 5.5);
+  assert.equal(t.skus.selectedId, '4367694716639', 'chọn sẵn phân loại theo skuId trên link');
+  assert.ok(!t.attrs.some(([k]) => k === '颜色分类' || k === 'pid'), 'phân loại không lẫn vào thông số');
+  assert.equal(t.attrs.length, 3);
+  console.log('ok Tmall nhiều phân loại: 4 SKU, giá từng SKU, chọn sẵn theo link');
+
+  const a = extractProduct(new JSDOM(page1688Sku.html, { url: page1688Sku.url }).window.document, []);
+  assert.equal(a.skus.list.length, 3);
+  assert.deepEqual(a.skus.list[0].names, ['粉色', '350ml']);
+  assert.equal(a.skus.list[0].price, null, '1688: phân loại không ghi giá thì dùng giá bậc');
+  assert.equal(a.skus.list[2].price, 6.1, '1688: giá giảm của phân loại');
+  assert.equal(a.skus.list[2].stock, 0);
+  assert.equal(a.priceCny, 6.5);
+  console.log('ok 1688 nhiều phân loại: 3 SKU, giá riêng nếu có');
+
+  const n = extractProduct(new JSDOM(pageTmallSku.html.replace(/<script>[\s\S]*<\/script>/, ''), { url: 'https://detail.tmall.com/item.htm?id=1' }).window.document, []);
+  assert.deepEqual(n.skus.props.map((p) => [p.name, p.values.map((v) => v.name)]), [['颜色分类', ['黑色', '白色']], ['尺码', ['均码', '加大码']]], 'không có JSON thì đọc nút phân loại trên trang');
+  console.log('ok không có JSON thì vẫn đọc tên phân loại từ trang');
+}

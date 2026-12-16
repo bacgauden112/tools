@@ -52,7 +52,7 @@ const price = w.document.querySelector('input[data-k="price"]');
 price.value = '199.000';
 price.dispatchEvent(new w.Event('input'));
 assert.equal(mem.local['p:1688:712345678901'].values.price, 199000, 'số sửa ở cửa sổ lưu chung với khung trên trang');
-assert.match(text('sum'), /Lãi 76\.182đ/);
+assert.match(text('sum'), /Lãi76\.182đ · 38,3%/);
 console.log('ok sửa giá bán trong cửa sổ thì tính lại và lưu chung:', text('sum'));
 
 // Trang gửi dữ liệu mới (thêm thông số cân nặng)

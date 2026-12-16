@@ -49,13 +49,13 @@ assert.match(text('prod'), /12\.000/, 'đã bán');
 assert.match(text('prod'), /45%/, 'tỷ lệ mua lại');
 assert.match(text('prod'), /\[vi\] 女士帆布包/, 'tự dịch tên qua Google Dịch');
 assert.equal(shadow.querySelector('#prod .title-zh'), null, 'đã dịch thì không hiện tên gốc');
-assert.equal(shadow.querySelectorAll('#prod table small').length, 0, 'thông số đã dịch không kèm chữ gốc');
-assert.ok(shadow.querySelectorAll('#prod table td').length > 0 && [...shadow.querySelectorAll('#prod table td')].every((td) => td.textContent.startsWith('[vi]')), 'thông số chỉ hiện bản dịch');
+assert.equal(shadow.querySelectorAll('#specs table small').length, 0, 'thông số đã dịch không kèm chữ gốc');
+assert.ok(shadow.querySelectorAll('#specs table td').length > 0 && [...shadow.querySelectorAll('#specs table td')].every((td) => td.textContent.startsWith('[vi]')), 'thông số chỉ hiện bản dịch');
 console.log('ok khung đọc đúng giá, đã bán, mua lại, cân nặng; tự dịch, chỉ hiện bản tiếng Việt');
 console.log('   ', text('out').slice(0, 160));
 
 assert.equal(input('price').value, '', 'giá bán để trống, không dùng số ví dụ');
-assert.match(text('sum'), /^Vốn /, 'chưa có giá bán thì chỉ hiện vốn');
+assert.match(text('sum'), /Vốn66\.636đ/); assert.doesNotMatch(text('sum'), /Lãi/, 'chưa có giá bán thì chỉ hiện vốn');
 assert.ok(input('dimL').classList.contains('example'), 'kích thước đang là số ví dụ thì viền vàng');
 const before = text('sum');
 input('price').value = '199.000';
@@ -79,23 +79,26 @@ assert.equal(input('weight').value, '1,2', 'đọc lại khi trang thêm thông 
 assert.equal(input('dimL').value, '40');
 console.log('ok trang thêm thông số thì khung tự đọc lại (cân 1,2 kg, kích thước 40×30×10)');
 
-// Kéo đi, kéo giãn, nháy đúp về chỗ cũ (jsdom không đo được kích thước nên khung bắt đầu từ 0,0)
+// Khung ghim đáy: kéo mép trên đổi chiều cao, thu nhỏ, phóng to (jsdom: cửa sổ cao 768)
 const box = shadow.querySelector('.box');
-const head = shadow.getElementById('head');
+const grip = shadow.getElementById('grip');
 const ptr = (el, type, x, y) => el.dispatchEvent(new w.MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y }));
-ptr(head, 'pointerdown', 100, 100); ptr(head, 'pointermove', 150, 130); ptr(head, 'pointerup', 150, 130);
-assert.equal(box.style.left, '50px'); assert.equal(box.style.top, '30px');
+assert.ok(box.classList.contains('dock'), 'khung ghim ở đáy');
+assert.equal(box.style.height, '340px', 'chiều cao mặc định');
+ptr(grip, 'pointerdown', 0, 500); ptr(grip, 'pointermove', 0, 400); ptr(grip, 'pointerup', 0, 400);
+assert.equal(box.style.height, '440px', 'kéo mép trên lên 100px thì cao thêm 100px');
+assert.equal(w.document.getElementById('tl-tinh-lai-spacer').style.height, '440px', 'chừa khoảng cuối trang bằng chiều cao khung');
 await new Promise((r) => setTimeout(r, 10));
-assert.equal(mem.local['ui:float'].left, 50, 'nhớ vị trí khung');
-const se = shadow.querySelector('.rz.se');
-ptr(se, 'pointerdown', 0, 0); ptr(se, 'pointermove', 420, 500); ptr(se, 'pointerup', 420, 500);
-assert.equal(box.style.width, '420px'); assert.equal(box.style.height, '500px');
-console.log('ok kéo thanh tiêu đề để di chuyển, kéo góc để co giãn, nhớ vị trí và kích thước');
-head.dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
-assert.equal(box.style.left, ''); assert.equal(box.style.width, '');
-await new Promise((r) => setTimeout(r, 10));
-assert.equal(mem.local['ui:float'], undefined, 'nháy đúp thì về góc phải dưới');
-console.log('ok nháy đúp thanh tiêu đề thì khung về chỗ cũ');
+assert.equal(mem.local['ui:dock'].height, 440, 'nhớ chiều cao');
+shadow.getElementById('min').click();
+assert.ok(box.classList.contains('min')); assert.equal(box.style.height, '');
+shadow.getElementById('min').click();
+assert.equal(box.style.height, '440px', 'mở lại đúng chiều cao cũ');
+shadow.getElementById('max').click();
+assert.equal(box.style.height, '728px', 'phóng to gần hết màn hình');
+shadow.getElementById('head').dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true }));
+assert.equal(box.style.height, '440px', 'nháy đúp thanh tiêu đề thì trả về');
+console.log('ok khung ghim đáy: kéo lên xuống đổi chiều cao, thu nhỏ, phóng to, nhớ chiều cao');
 
 // Tách ra cửa sổ riêng rồi gắn lại
 shadow.getElementById('detach').click();

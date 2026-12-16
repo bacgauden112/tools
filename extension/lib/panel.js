@@ -31,18 +31,38 @@ export const PANEL_CSS = `
   .box { --panel: #161d26; --sunk: #1d2531; --line: #2a3442; --fg: #e6ebf2; --muted: #93a0b2; --accent: #7c9cff; --accent-fg: #0b1220;
     --accent-soft: #1d2a4d; --ok: #4fc27a; --warn: #f0a443; --bad: #ff7a7a; }
 }
-.head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); user-select: none; flex: none; }
-.head .ttl { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.head b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.head .sum { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.head { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); user-select: none; flex: none; min-height: 44px; }
+.head .ttl { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.head b { font-size: 13px; white-space: nowrap; color: var(--accent); }
+.head .pname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sum { display: flex; gap: 6px; flex: none; }
+.chip { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 12px; background: var(--sunk); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.chip i { font-style: normal; color: var(--muted); font-family: "Be Vietnam Pro", system-ui, "Segoe UI", sans-serif; margin-right: 4px; }
 .acts { display: flex; gap: 2px; flex: none; }
-.body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 12px; container-type: inline-size; }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 12px; container-type: inline-size; display: flex; flex-direction: column; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-@container (min-width: 620px) {
-  .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  .col + .col { border-left: 1px solid var(--line); padding-left: 12px; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card > .sec { display: flex; justify-content: space-between; gap: 8px; }
+@container (min-width: 700px) {
+  .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+@container (min-width: 1100px) {
+  .body { overflow: hidden; }
+  .cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1fr); flex: 1; min-height: 0; }
+  .col { overflow: auto; min-height: 0; padding-right: 2px; }
+}
+.skus { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+.sku { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; text-align: left; width: 100%;
+  border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 8px; font-size: 12px; }
+.sku:hover { border-color: var(--accent); }
+.sku.on { border-color: var(--accent); background: var(--accent-soft); }
+.sku .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sku .st { color: var(--muted); font-size: 11px; }
+.sku.out .nm, .sku.out .mono { color: var(--muted); text-decoration: line-through; }
+.opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.opt { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
+.pgrp { display: flex; flex-direction: column; gap: 4px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 .icon { border: 0; background: none; width: 28px; height: 28px; border-radius: 6px; font-size: 15px; line-height: 1; color: var(--muted);
   display: inline-grid; place-items: center; }
@@ -94,6 +114,15 @@ function inp(k) {
   return `<label>${label} (${unit})<input data-k="${k}" data-t="${type}" inputmode="${type === 'dec' ? 'decimal' : 'numeric'}" autocomplete="off"${ph}></label>`;
 }
 
+/** Các chữ tiếng Trung của phân loại cần dịch (tên nhóm, tên lựa chọn). */
+function skuTexts(skus) {
+  if (!skus) return [];
+  const set = new Set();
+  (skus.props || []).forEach((p) => { set.add(p.name); p.values.forEach((v) => set.add(v.name)); });
+  (skus.list || []).forEach((x) => x.names.forEach((n) => set.add(n)));
+  return [...set].filter(Boolean);
+}
+
 /**
  * Dựng khung vào phần tử box.
  * root: Document hoặc ShadowRoot chứa box (để tìm theo id và biết ô nào đang được gõ).
@@ -104,7 +133,7 @@ export async function mountPanel(root, box, ctx) {
   const { site, key } = ctx;
   let fees = await getFees();
   const prefs = await getPrefs();
-  let saved = await getProduct(key); // { values, tr }
+  let saved = await getProduct(key); // { values, tr, sku }
   // Bản dịch cũ bằng bộ dịch có sẵn của Chrome thì dịch lại bằng Google Dịch
   if (saved.tr?.engine && saved.tr.engine !== 'online') saved.tr = {};
   let product = null;
@@ -113,36 +142,48 @@ export async function mountPanel(root, box, ctx) {
 
   box.innerHTML = `
     <div class="head" id="head">
-      <div class="ttl"><b>Tính lãi · ${SITE_NAME[site] || ''}</b><span class="sum" id="sum"></span></div>
+      <div class="ttl"><b>Tính lãi · ${SITE_NAME[site] || ''}</b><span class="pname" id="pname"></span></div>
+      <div class="sum" id="sum"></div>
       <div class="acts">${ctx.actions || ''}</div>
     </div>
     <div class="body"><div class="cols">
-      <section class="col"><div id="prod"></div><div class="status" id="status" role="status"></div></section>
-      <section class="col">
-        <p class="sec">Tính lãi</p>
+      <section class="col"><div class="card" id="prod"></div><div class="status" id="status" role="status"></div></section>
+      <section class="col"><div class="card" id="specs"></div></section>
+      <section class="col"><div class="card">
+        <p class="sec">Số để tính</p>
         <div class="grid">${inp('cny')}${inp('qty')}</div>
-        <div class="grid">${inp('shipCn')}${inp('weight')}</div>
+        <div class="grid">${inp('price')}${inp('shipCn')}</div>
+        <div class="grid">${inp('weight')}${inp('otherLot')}</div>
         <div class="grid3">${inp('dimL')}${inp('dimW')}${inp('dimH')}</div>
-        <div class="grid">${inp('price')}${inp('otherLot')}</div>
+        <div class="row"><button class="btn" id="reset">Bỏ số đã sửa</button></div>
+      </div></section>
+      <section class="col"><div class="card">
+        <p class="sec">Kết quả</p>
         <div class="out" id="out"></div>
         <p class="note" id="fees"></p>
         <div class="row">
           <button class="btn" id="reread">Đọc lại trang</button>
-          <button class="btn" id="reset">Bỏ số đã sửa</button>
           <button class="btn" id="copy">Chép kết quả</button>
         </div>
-      </section>
+      </div></section>
     </div></div>`;
 
   const $ = (s) => root.getElementById(s);
   const inputs = [...box.querySelectorAll('input[data-k]')];
   const status = (s) => { $('status').textContent = s || ''; };
+  const vi = (zh) => saved.tr?.sku?.[zh] || zh;
 
-  // Giá trị đang dùng: số mặc định ← số đọc từ trang ← số người dùng đã sửa cho sản phẩm này.
+  const skuList = () => product?.skus?.list || [];
+  const chosenSku = () => skuList().find((x) => x.id === saved.sku) || null;
+  const skuLabel = (x) => x.names.map(vi).join(' / ');
+
+  // Giá trị đang dùng: số mặc định ← số đọc từ trang ← giá phân loại đã chọn ← số người dùng đã sửa cho sản phẩm này.
   // Giá bán không lấy số ví dụ: mỗi sản phẩm một giá.
   function pageValues() {
     const fromPage = {};
     if (product?.priceCny) fromPage.cny = product.priceCny;
+    const sku = chosenSku();
+    if (sku?.price) fromPage.cny = sku.price;
     const w = weightFromAttrs(product?.attrs);
     if (w) fromPage.weight = w;
     const d = dimsFromAttrs(product?.attrs);
@@ -175,7 +216,9 @@ export async function mountPanel(root, box, ctx) {
     const ex = exampleKeys();
     const exNames = [ex.includes('weight') && 'cân nặng', ex.some((k) => k.startsWith('dim')) && 'kích thước', ex.includes('shipCn') && 'ship nội địa'].filter(Boolean);
     const intl = v.mode === 'm3' ? `${num(r.m3, 5)} m³ × ${vnd(v.perM3)}` : `${num(r.chargeKg, 3)} kg × ${vnd(v.perKg)}${r.volKg > v.weight ? ' (theo thể tích)' : ''}`;
+    const sku = chosenSku();
     $('out').innerHTML = `
+      ${sku ? `<div class="note">Đang tính cho phân loại: <b>${esc(skuLabel(sku))}</b></div>` : ''}
       <div class="big"><span class="label">Giá vốn về tay / 1 sản phẩm</span><b class="mono">${vnd(r.landed)}</b></div>
       <div class="kpi">
         <div><span class="label">Lãi / 1 sản phẩm</span><b class="mono ${cls}">${hasPrice ? vnd(r.profit) : '–'}</b></div>
@@ -194,7 +237,8 @@ export async function mountPanel(root, box, ctx) {
         <tr><td>Phí sàn ${num(v.platform)}%, quảng cáo, đóng gói, dự phòng ${num(v.reserve)}%</td><td class="mono">−${vnd(r.platform + v.ads + v.pack + r.reserve)}</td></tr>
         <tr><td>Vốn cả lô ${r.qty} cái${hasPrice ? ' / lãi cả lô nếu bán hết' : ''}</td><td class="mono">${vnd(r.lotCost)}${hasPrice ? '<br>' + vnd(r.lotProfit) : ''}</td></tr>
       </table></details>`;
-    $('sum').innerHTML = hasPrice ? `<span class="${cls}">Lãi ${vnd(r.profit)} · ${pct(r.margin)}</span>` : `Vốn ${vnd(r.landed)}`;
+    $('sum').innerHTML = `<span class="chip"><i>Nhập</i>¥${num(v.cny)}</span><span class="chip"><i>Vốn</i>${vnd(r.landed)}</span>` +
+      (hasPrice ? `<span class="chip ${cls}"><i>Lãi</i>${vnd(r.profit)} · ${pct(r.margin)}</span>` : '');
     $('fees').innerHTML = `Phí đang dùng: tỷ giá ${vnd(v.rate)}/tệ, đặt hộ ${num(v.orderFee)}%, cước ${v.mode === 'm3' ? vnd(v.perM3) + '/m³' : vnd(v.perKg) + '/kg'}, sàn ${num(v.platform)}%, quảng cáo ${vnd(v.ads)}, đóng gói ${vnd(v.pack)}.
       <a href="#" id="editfees">Sửa phí</a> · <a href="${TOOLS_URL}" target="_blank" rel="noopener">Trang tính lãi</a>`;
     $('editfees').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.sendMessage({ type: 'open-options' }); });
@@ -202,6 +246,7 @@ export async function mountPanel(root, box, ctx) {
     summary = [
       `${SITE_NAME[site]}: ${product?.title || ''}`,
       saved.tr?.title ? `Tên tiếng Việt: ${saved.tr.title}` : '',
+      sku ? `Phân loại: ${skuLabel(sku)}` : '',
       ctx.url,
       `Giá nhập ${num(v.cny)} tệ, tỷ giá ${vnd(v.rate)}, ${r.qty} cái`,
       `Giá vốn về tay: ${vnd(r.landed)}/cái`,
@@ -210,42 +255,85 @@ export async function mountPanel(root, box, ctx) {
     ].filter(Boolean).join('\n');
   }
 
+  function skuHtml(skus) {
+    if (!skus) return '';
+    const list = skus.list || [];
+    if (list.length) {
+      const prices = list.map((x) => x.price).filter(Boolean);
+      const lo = Math.min(...prices), hi = Math.max(...prices);
+      const range = prices.length ? (lo === hi ? `¥${num(lo)}` : `¥${num(lo)} – ¥${num(hi)}`) : '';
+      const groups = (skus.props || []).map((p) => `${esc(vi(p.name))} (${p.values.length})`).join(' × ');
+      return `<p class="sec"><span>Phân loại (${list.length})</span><span class="mono">${range}</span></p>
+        ${groups ? `<div class="note">${groups}. Bấm một phân loại để tính lãi theo giá của nó.</div>` : ''}
+        <div class="skus" role="listbox" aria-label="Phân loại">
+          <button class="sku${saved.sku ? '' : ' on'}" data-sku="" role="option" aria-selected="${!saved.sku}"><span class="nm">Theo giá đang hiện trên trang</span><span class="mono">${product.priceCny ? '¥' + num(product.priceCny) : ''}</span><span class="st"></span></button>
+          ${list.map((x) => `<button class="sku${x.id === saved.sku ? ' on' : ''}${x.stock === 0 ? ' out' : ''}" data-sku="${esc(x.id)}" role="option" aria-selected="${x.id === saved.sku}"
+            title="${esc(x.names.join(' / '))}"><span class="nm">${esc(skuLabel(x))}</span><span class="mono">${x.price ? '¥' + num(x.price) : '–'}</span>
+            <span class="st">${x.stock === 0 ? 'hết hàng' : x.stock != null ? 'còn ' + num(x.stock, 0) : ''}</span></button>`).join('')}
+        </div>`;
+    }
+    // Chỉ đọc được tên lựa chọn trên trang, không có giá từng phân loại
+    return `<p class="sec">Phân loại</p>${(skus.props || []).map((p) => `<div class="pgrp"><span class="label">${esc(vi(p.name))} (${p.values.length})</span>
+      <div class="opts">${p.values.map((v) => `<span class="opt">${esc(vi(v.name))}</span>`).join('')}</div></div>`).join('')}
+      <div class="note">Trang không cho biết giá từng phân loại. Chọn phân loại trên trang rồi bấm Đọc lại trang để lấy giá đang hiện.</div>`;
+  }
+
   function renderProduct() {
     const p = product;
-    if (!p) { $('prod').innerHTML = '<p class="status">Đang đọc trang…</p>'; return; }
+    if (!p) { $('prod').innerHTML = '<p class="status">Đang đọc trang…</p>'; $('specs').innerHTML = '<p class="sec">Thông số</p>'; return; }
     const tr = saved.tr || {};
     const attrs = p.attrs || [];
     const sales = p.sales ? `${p.sales.count != null ? num(p.sales.count, 0) : '?'}` : '–';
     const tiers = p.tiers?.length > 1 ? p.tiers.map((t) => `≥${t.min}: ¥${num(t.price)}`).join(' · ') : '';
     const vnQuery = (tr.title || '').split(/\s+/).slice(0, 8).join(' ');
+    const name = tr.title || p.title || 'Chưa đọc được tên sản phẩm';
+    $('pname').textContent = name;
+    $('pname').title = name;
     $('prod').innerHTML = `
-      ${tr.title ? `<div class="title-vi">${esc(tr.title)}</div>` : `<div class="title-zh">${esc(p.title || 'Chưa đọc được tên sản phẩm')}</div>`}
-      <div class="facts" style="margin-top:8px">
+      <div class="${tr.title ? 'title-vi' : 'title-zh'}">${esc(name)}</div>
+      <div class="facts">
         <div><span class="label">Giá</span><b class="mono" title="${esc(p.priceSource || '')}">${p.priceCny ? '¥' + num(p.priceCny) : '–'}</b></div>
         <div><span class="label">Đã bán</span><b class="mono" title="${esc(p.sales?.text || '')}">${sales}</b></div>
         <div><span class="label">Tỷ lệ mua lại</span><b class="mono" title="${esc(p.repeatLabel || '')}">${p.repeatRate != null ? pct(p.repeatRate) : '–'}</b></div>
       </div>
-      ${tiers ? `<div class="tiers" style="margin-top:6px">Giá theo số lượng: ${esc(tiers)}</div>` : ''}
-      ${attrs.length ? `<details style="margin-top:8px"><summary>Thông số (${attrs.length})</summary><table>
-        ${attrs.map(([k, v], i) => `<tr><td>${esc(tr.attrs?.[i]?.[0] || k)}</td><td>${esc(tr.attrs?.[i]?.[1] || v)}</td></tr>`).join('')}
-      </table></details>` : '<div class="tiers" style="margin-top:6px">Chưa đọc được thông số. Cuộn xuống phần thông số trên trang (hoặc bấm tab 参数信息) rồi bấm Đọc lại trang.</div>'}
-      <div class="row" style="margin-top:8px">
+      ${tiers ? `<div class="tiers">Giá theo số lượng: ${esc(tiers)}</div>` : ''}
+      <div class="row">
         <button class="btn primary" id="tr">${tr.title ? 'Dịch lại' : 'Dịch sang tiếng Việt'}</button>
         ${vnQuery ? `<a href="https://shopee.vn/search?keyword=${encodeURIComponent(vnQuery)}" target="_blank" rel="noopener">Giá trên Shopee</a>
           <a href="https://www.lazada.vn/catalog/?q=${encodeURIComponent(vnQuery)}" target="_blank" rel="noopener">Lazada</a>` : ''}
+        ${tr.engine ? `<span class="note">Dịch bằng ${esc(engineLabel(tr.engine))}</span>` : ''}
       </div>
-      ${tr.engine ? `<div class="note" style="margin-top:6px">Bản dịch: ${esc(engineLabel(tr.engine))}</div>` : ''}`;
+      ${p.skus ? `<div class="card" style="padding:8px">${skuHtml(p.skus)}</div>` : ''}`;
+    $('specs').innerHTML = `<p class="sec"><span>Thông số${attrs.length ? ` (${attrs.length})` : ''}</span></p>
+      ${attrs.length ? `<table>${attrs.map(([k, v], i) => `<tr><td>${esc(tr.attrs?.[i]?.[0] || k)}</td><td>${esc(tr.attrs?.[i]?.[1] || v)}</td></tr>`).join('')}</table>`
+        : '<div class="tiers">Chưa đọc được thông số. Cuộn xuống phần thông số trên trang (hoặc bấm tab 参数信息) rồi bấm Đọc lại trang.</div>'}`;
     $('tr').addEventListener('click', () => doTranslate(true));
+    box.querySelectorAll('.sku').forEach((b) => b.addEventListener('click', () => pickSku(b.dataset.sku || null)));
+  }
+
+  async function pickSku(id) {
+    saved.sku = id;
+    delete saved.values.cny; // giá nhập theo phân loại vừa chọn
+    await saveProduct(key, saved);
+    renderProduct(); fill(); render();
   }
 
   async function doTranslate(byUser) {
     if (!product?.title) { status('Chưa đọc được tên sản phẩm để dịch.'); return; }
     const attrs = product.attrs || [];
-    const texts = [product.title, ...attrs.flatMap(([k, v]) => [k, v])];
+    const skuWords = skuTexts(product.skus);
+    const texts = [product.title, ...attrs.flatMap(([k, v]) => [k, v]), ...skuWords];
     try {
       status('Đang dịch…');
       const { texts: out, engine } = await translate(texts, { from: 'zh', to: 'vi', onStatus: status });
-      saved.tr = { title: out[0], attrs: attrs.map((_, i) => [out[1 + i * 2], out[2 + i * 2]]), engine, src: product.title };
+      const n = 1 + attrs.length * 2;
+      saved.tr = {
+        title: out[0],
+        attrs: attrs.map((_, i) => [out[1 + i * 2], out[2 + i * 2]]),
+        sku: Object.fromEntries(skuWords.map((w, i) => [w, out[n + i]])),
+        engine,
+        src: product.title,
+      };
       await saveProduct(key, saved);
       status('');
       renderProduct();
@@ -263,13 +351,19 @@ export async function mountPanel(root, box, ctx) {
     product = next;
     // Bản dịch cũ không còn khớp nếu tên sản phẩm đổi
     if (titleChanged && saved.tr?.src && saved.tr.src !== product.title) saved.tr = {};
+    // Lần đầu mở trang: chọn sẵn phân loại theo link (skuId) nếu phân loại đó có giá riêng
+    if (firstProduct && saved.sku === undefined && product.skus?.selectedId && chosenSkuById(product.skus.selectedId)?.price) saved.sku = product.skus.selectedId;
+    if (saved.sku && skuList().length && !chosenSku()) saved.sku = null;
     status(product.title ? '' : 'Chưa thấy tên sản phẩm. Trang có thể còn đang tải, hoặc sàn đã đổi giao diện.');
     renderProduct(); fill(); render();
-    if (!prefs.autoTranslate || !product.title) { firstProduct = false; return; }
-    // Lần đầu có tên thì tự dịch; có thêm thông số sau khi đã dịch thì dịch nốt
-    if ((firstProduct && !saved.tr?.title) || (attrsGrew && saved.tr?.title) || (titleChanged && !saved.tr?.title)) doTranslate(false);
+    const wasFirst = firstProduct;
     firstProduct = false;
+    if (!prefs.autoTranslate || !product.title) return;
+    const skuMissing = skuTexts(product.skus).some((w) => !saved.tr?.sku?.[w]);
+    // Lần đầu có tên thì tự dịch; có thêm thông số, phân loại sau khi đã dịch thì dịch nốt
+    if ((wasFirst && !saved.tr?.title) || (saved.tr?.title && (attrsGrew || skuMissing)) || (titleChanged && !saved.tr?.title)) doTranslate(false);
   }
+  const chosenSkuById = (id) => skuList().find((x) => x.id === id);
 
   inputs.forEach((el) => {
     el.addEventListener('input', () => {
@@ -295,8 +389,8 @@ export async function mountPanel(root, box, ctx) {
     setTimeout(() => status(''), 1500);
   });
 
-  // Phí sửa ở trang cài đặt, hoặc số sửa ở cửa sổ kia (khung nổi / cửa sổ riêng) thì cập nhật theo
-  const same = (a, b) => JSON.stringify(a || {}) === JSON.stringify(b || {});
+  // Phí sửa ở trang cài đặt, hoặc số sửa ở chỗ kia (khung trên trang / cửa sổ riêng) thì cập nhật theo
+  const same = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
   const onChanged = async (changes, area) => {
     if (area === 'sync' && (changes.fees || changes.prefs)) {
       fees = await getFees();
@@ -304,8 +398,9 @@ export async function mountPanel(root, box, ctx) {
       render();
     }
     const c = changes['p:' + key];
-    if (area === 'local' && c?.newValue && (!same(c.newValue.values, saved.values) || !same(c.newValue.tr, saved.tr))) {
-      saved = { values: c.newValue.values || {}, tr: c.newValue.tr || {} };
+    const nv = c?.newValue;
+    if (area === 'local' && nv && (!same(nv.values, saved.values) || !same(nv.tr, saved.tr) || (nv.sku ?? null) !== (saved.sku ?? null))) {
+      saved = { values: nv.values || {}, tr: nv.tr || {}, sku: nv.sku ?? null };
       renderProduct(); fill(); render();
     }
   };

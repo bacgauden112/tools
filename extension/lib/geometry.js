@@ -1,39 +1,19 @@
-// Tính vị trí, kích thước khung nổi khi kéo đi hoặc kéo giãn. Hàm thuần, không đụng DOM.
-export const MIN_W = 300;
-export const MIN_H = 160;
-const HEAD = 44; // luôn để lộ thanh tiêu đề trong màn hình để còn kéo lại được
+// Chiều cao khung ghim ở đáy màn hình. Hàm thuần, không đụng DOM.
+export const DOCK_MIN = 140; // thấp hơn thì coi như thu nhỏ
+export const DOCK_DEFAULT = 340;
+export const HEAD_H = 44; // chiều cao thanh tiêu đề khi thu nhỏ
+const TOP_GAP = 40; // phóng to vẫn chừa một khoảng trên cùng để thấy trang
 
-const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), Math.max(lo, hi));
-
-/** Giữ khung trong màn hình. height null = cao tự động theo nội dung. */
-export function clampRect(r, vw, vh) {
-  const width = clamp(r.width, MIN_W, vw);
-  const height = r.height == null ? null : clamp(r.height, MIN_H, vh);
-  return {
-    left: clamp(r.left, 0, vw - width),
-    top: clamp(r.top, 0, vh - (height ?? HEAD)),
-    width,
-    height,
-  };
+/** Giữ chiều cao khung trong khoảng cho phép theo chiều cao cửa sổ vh. */
+export function clampHeight(h, vh) {
+  const max = Math.max(DOCK_MIN, vh - TOP_GAP);
+  return Math.round(Math.min(Math.max(Number(h) || DOCK_DEFAULT, DOCK_MIN), max));
 }
 
-/** Kéo khung đi một đoạn dx, dy. */
-export function moveRect(s, dx, dy, vw, vh) {
-  return clampRect({ ...s, left: s.left + dx, top: s.top + dy }, vw, vh);
-}
+/** Chiều cao tối đa khi phóng to. */
+export const maxHeight = (vh) => Math.max(DOCK_MIN, vh - TOP_GAP);
 
-/** Kéo giãn từ cạnh hoặc góc dir ('n','s','e','w','ne','nw','se','sw'). s.height phải là số. */
-export function resizeRect(s, dir, dx, dy, vw, vh) {
-  let { left, top, width, height } = s;
-  if (dir.includes('e')) width = clamp(s.width + dx, MIN_W, vw - s.left);
-  if (dir.includes('s')) height = clamp(s.height + dy, MIN_H, vh - s.top);
-  if (dir.includes('w')) {
-    left = clamp(s.left + dx, 0, s.left + s.width - MIN_W);
-    width = s.width + (s.left - left);
-  }
-  if (dir.includes('n')) {
-    top = clamp(s.top + dy, 0, s.top + s.height - MIN_H);
-    height = s.height + (s.top - top);
-  }
-  return { left, top, width, height };
+/** Kéo mép trên khung lên (dy âm) hoặc xuống (dy dương) từ chiều cao h0. */
+export function dragHeight(h0, dy, vh) {
+  return clampHeight(h0 - dy, vh);
 }

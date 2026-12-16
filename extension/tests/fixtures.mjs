@@ -67,3 +67,47 @@ export const pageTmallNew = {
     }}}}};</script>
   </body></html>`,
 };
+
+// Tmall có nhiều phân loại (màu × cỡ), giá từng phân loại trong skuCore.sku2info, link có skuId
+export const pageTmallSku = {
+  url: 'https://detail.tmall.com/item.htm?id=589353667049&skuId=4367694716639',
+  html: `<!doctype html><html><head><title>加厚纯棉袜子男士中筒袜-tmall.com天猫</title></head><body>
+    <h1 class="MainTitle--mainTitle--x">加厚纯棉袜子男士中筒袜</h1>
+    <div class="Price--root"><span class="Price--priceText--x">3.8</span></div>
+    <div class="SkuContent--content">
+      <div class="SkuContent--skuItem--a"><div class="ItemLabel--label"><span class="ItemLabel--labelText">颜色分类</span></div>
+        <div class="SkuContent--valueItem--b SkuContent--isSelected--c"><span class="SkuContent--valueItemText--d">黑色</span></div>
+        <div class="SkuContent--valueItem--b"><span class="SkuContent--valueItemText--d">白色</span></div></div>
+      <div class="SkuContent--skuItem--a"><div class="ItemLabel--label"><span class="ItemLabel--labelText">尺码</span></div>
+        <div class="SkuContent--valueItem--b"><span class="SkuContent--valueItemText--d">均码</span></div>
+        <div class="SkuContent--valueItem--b"><span class="SkuContent--valueItemText--d">加大码</span></div></div>
+    </div>
+    <script>window.__ICE_APP_CONTEXT__ = {"loaderData":{"home":{"data":{"res":{
+      "skuBase":{"props":[
+        {"pid":"1627207","name":"颜色分类","values":[{"vid":"28341","name":"黑色"},{"vid":"28320","name":"白色"}]},
+        {"pid":"20509","name":"尺码","values":[{"vid":"28383","name":"均码"},{"vid":"6145171","name":"加大码"}]}],
+        "skus":[{"propPath":"1627207:28341;20509:28383","skuId":"4367694716639"},{"propPath":"1627207:28341;20509:6145171","skuId":"4367694716640"},
+          {"propPath":"1627207:28320;20509:28383","skuId":"4367694716641"},{"propPath":"1627207:28320;20509:6145171","skuId":"4367694716642"}]},
+      "skuCore":{"sku2info":{"0":{"price":{"priceText":"3.8-5.5"}},
+        "4367694716639":{"price":{"priceText":"4.5"},"subPrice":{"priceText":"3.8"},"quantity":"999"},
+        "4367694716640":{"price":{"priceText":"5.5"},"quantity":"20"},
+        "4367694716641":{"price":{"priceText":"4.5"},"subPrice":{"priceText":"3.8"},"quantity":"0"},
+        "4367694716642":{"price":{"priceText":"5.5"},"quantity":"12"}}},
+      "componentsVO":{"extensionInfoVO":{"infos":[{"title":"参数","items":[{"title":"品牌","text":["某某"]},{"title":"材质","text":["棉"]},{"title":"厚薄","text":["加厚"]}]}]}}
+    }}}}};</script>
+  </body></html>`,
+};
+
+// 1688 có phân loại trong skuModel
+export const page1688Sku = {
+  url: 'https://detail.1688.com/offer/712345678902.html',
+  html: `<!doctype html><html><head><title>儿童水杯 - 阿里巴巴</title></head><body>
+    <h1 class="title-text">儿童水杯带吸管</h1>
+    <script>window.__INIT_DATA = {"globalData":{"tempModel":{"offerTitle":"儿童水杯带吸管"},
+      "orderParamModel":{"orderParam":{"skuParam":{"skuRangePrices":[{"beginAmount":2,"price":"6.50"},{"beginAmount":100,"price":"5.80"}]}}},
+      "skuModel":{"skuProps":[{"prop":"颜色","value":[{"name":"粉色"},{"name":"蓝色"}]},{"prop":"容量","value":[{"name":"350ml"},{"name":"500ml"}]}],
+        "skuInfoMap":{"粉色&gt;350ml":{"skuId":11,"specAttrs":"粉色&gt;350ml","canBookCount":500},
+          "粉色&gt;500ml":{"skuId":12,"specAttrs":"粉色&gt;500ml","price":"7.20","canBookCount":300},
+          "蓝色&gt;350ml":{"skuId":13,"specAttrs":"蓝色&gt;350ml","discountPrice":"6.10","price":"6.50","canBookCount":0}}}}};</script>
+  </body></html>`,
+};
