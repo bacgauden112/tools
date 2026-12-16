@@ -39,7 +39,10 @@ assert.equal(input('weight').value, '0,28', 'cân nặng gợi ý từ thông s�
 assert.match(text('prod'), /12\.000/, 'đã bán');
 assert.match(text('prod'), /45%/, 'tỷ lệ mua lại');
 assert.match(text('prod'), /\[vi\] 女士帆布包/, 'tự dịch tên qua Google Dịch');
-console.log('ok khung đọc đúng giá, đã bán, mua lại, cân nặng; tự dịch');
+assert.equal(shadow.querySelector('#prod .title-zh'), null, 'đã dịch thì không hiện tên gốc');
+assert.equal(shadow.querySelectorAll('#prod table small').length, 0, 'thông số đã dịch không kèm chữ gốc');
+assert.ok(shadow.querySelectorAll('#prod table td').length > 0 && [...shadow.querySelectorAll('#prod table td')].every((td) => td.textContent.startsWith('[vi]')), 'thông số chỉ hiện bản dịch');
+console.log('ok khung đọc đúng giá, đã bán, mua lại, cân nặng; tự dịch, chỉ hiện bản tiếng Việt');
 console.log('   ', text('out').slice(0, 160));
 
 assert.equal(input('price').value, '', 'giá bán để trống, không dùng số ví dụ');

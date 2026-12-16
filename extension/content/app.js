@@ -238,8 +238,7 @@ export async function start() {
     const tiers = p.tiers?.length > 1 ? p.tiers.map((t) => `≥${t.min}: ¥${num(t.price)}`).join(' · ') : '';
     const vnQuery = (tr.title || '').split(/\s+/).slice(0, 8).join(' ');
     $('prod').innerHTML = `
-      ${tr.title ? `<div class="title-vi">${esc(tr.title)}</div>` : ''}
-      <div class="title-zh">${esc(p.title || 'Chưa đọc được tên sản phẩm')}</div>
+      ${tr.title ? `<div class="title-vi">${esc(tr.title)}</div>` : `<div class="title-zh">${esc(p.title || 'Chưa đọc được tên sản phẩm')}</div>`}
       <div class="facts" style="margin-top:8px">
         <div><span class="label">Giá</span><b class="mono" title="${esc(p.priceSource || '')}">${p.priceCny ? '¥' + num(p.priceCny) : '–'}</b></div>
         <div><span class="label">Đã bán</span><b class="mono" title="${esc(p.sales?.text || '')}">${sales}</b></div>
@@ -248,7 +247,7 @@ export async function start() {
       ${p.sales?.text ? `<div class="tiers">Đã bán đọc từ: “${esc(p.sales.text)}”</div>` : ''}
       ${tiers ? `<div class="tiers">Giá theo số lượng: ${esc(tiers)}</div>` : ''}
       ${attrs.length ? `<details style="margin-top:8px"><summary>Thông số (${attrs.length})</summary><table>
-        ${attrs.map(([k, v], i) => `<tr><td>${esc(tr.attrs?.[i]?.[0] || k)}${tr.attrs?.[i] ? `<small>${esc(k)}</small>` : ''}</td><td>${esc(tr.attrs?.[i]?.[1] || v)}${tr.attrs?.[i] ? `<small>${esc(v)}</small>` : ''}</td></tr>`).join('')}
+        ${attrs.map(([k, v], i) => `<tr><td>${esc(tr.attrs?.[i]?.[0] || k)}</td><td>${esc(tr.attrs?.[i]?.[1] || v)}</td></tr>`).join('')}
       </table></details>` : '<div class="tiers">Chưa đọc được thông số. Cuộn xuống phần thông số rồi bấm Đọc lại trang.</div>'}
       <div class="row" style="margin-top:8px">
         <button class="btn primary" id="tr">${tr.title ? 'Dịch lại' : 'Dịch sang tiếng Việt'}</button>
